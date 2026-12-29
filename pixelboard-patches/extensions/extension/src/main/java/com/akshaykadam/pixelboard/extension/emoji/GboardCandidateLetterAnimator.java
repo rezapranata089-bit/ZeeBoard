@@ -1,6 +1,7 @@
 package com.akshaykadam.pixelboard.extension.emoji;
 
 import android.animation.ValueAnimator;
+import android.os.Build;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -28,7 +29,8 @@ final class GboardCandidateLetterAnimator {
 
     /** Runs after the strip has bound the new candidates to its views. */
     static void schedule(Object holder) {
-        if (holder instanceof View && ValueAnimator.areAnimatorsEnabled()) {
+        if (holder instanceof View
+                && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
             View view = (View) holder;
             view.post(() -> visit(view));
         }
@@ -48,9 +50,13 @@ final class GboardCandidateLetterAnimator {
     private static void animate(TextView view) {
         String text = view.getText().toString();
         String previous = PREVIOUS.put(view, text);
-        if (text.equals(previous) || text.isEmpty() || text.length() > MAX_LETTERS
-                || !text.chars().allMatch(c -> c < 0x250)) {
+        if (text.equals(previous) || text.isEmpty() || text.length() > MAX_LETTERS) {
             return;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) >= 0x250) {
+                return;
+            }
         }
         SpannableString styled = new SpannableString(view.getText());
         int total = DURATION_MS + LETTER_DELAY_MS * text.length();

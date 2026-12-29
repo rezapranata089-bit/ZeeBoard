@@ -149,12 +149,12 @@ jobs:
           fi
           API="https://api.telegram.org/bot${TG_BOT_TOKEN}"
 
-          curl -sS --fail-with-body "${API}/sendMessage" "${ARGS[@]}" \
+          curl -sS --fail-with-body --retry 3 --retry-all-errors "${API}/sendMessage" "${ARGS[@]}" \
             --form-string "parse_mode=HTML" \
             --form-string "text=${MSG}" \
             --form-string 'link_preview_options={"is_disabled":true}' \
             --form-string "reply_markup=${KEYBOARD}"
 
           if [ -n "$FILE" ]; then
-            curl -sS --fail-with-body "${API}/sendDocument" "${ARGS[@]}" -F "document=@${FILE}"
+            curl -sS --fail-with-body --retry 3 --retry-all-errors "${API}/sendDocument" "${ARGS[@]}" -F "document=@${FILE}"
           fi
