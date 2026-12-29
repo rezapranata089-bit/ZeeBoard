@@ -37,6 +37,21 @@ public final class GboardGeminiTranslate {
             "\nBalas hanya hasil terjemahan, tanpa penjelasan dan tanpa tanda kutip.";
 
     static volatile String lastError;
+    private static volatile String traceQuery;
+    private static volatile String stage;
+
+    static void trace(String query, String value) {
+        traceQuery = query;
+        stage = value;
+    }
+
+    static String stageFor(String text) {
+        String query = traceQuery;
+        if (stage == null || (query != null && !query.trim().equals(text.trim()))) {
+            return "Teks ini belum diterima hook Translate";
+        }
+        return stage;
+    }
 
     private GboardGeminiTranslate() {
     }

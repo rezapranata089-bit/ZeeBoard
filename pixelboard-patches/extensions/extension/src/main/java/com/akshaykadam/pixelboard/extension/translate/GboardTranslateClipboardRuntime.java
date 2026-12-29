@@ -252,8 +252,9 @@ public final class GboardTranslateClipboardRuntime {
             waitedSeconds++;
             if (waitedSeconds >= TIMEOUT_SECONDS) {
                 render(field, message(field, R.string.gboard_patches_translate_clipboard_no_result)
-                        + "\nTidak ada hasil setelah " + TIMEOUT_SECONDS
-                        + " detik. Periksa koneksi, kuota API, atau model yang dipilih.", false);
+                        + "\nTidak ada hasil setelah " + TIMEOUT_SECONDS + " detik."
+                        + "\nTahap terakhir: "
+                        + GboardGeminiTranslate.stageFor(field.getText().toString()), false);
                 return;
             }
             String model = GboardGeminiTranslate.activeModel();
@@ -261,6 +262,7 @@ public final class GboardTranslateClipboardRuntime {
                     ? message(field, R.string.gboard_patches_translate_clipboard_waiting)
                     : "Menerjemahkan dengan " + model;
             status += "\nWaktu berjalan: " + waitedSeconds + " detik";
+            status += "\n" + GboardGeminiTranslate.stageFor(field.getText().toString());
             if (waitedSeconds >= 8) {
                 status += "\nMasih menunggu respons server…";
             }
@@ -334,7 +336,7 @@ public final class GboardTranslateClipboardRuntime {
             panel.addView(actions, new LinearLayout.LayoutParams(-1, -2));
 
             int inset = dp(context, 8);
-            int height = dp(context, 116);
+            int height = dp(context, 170);
             int width = Math.max(dp(context, 180), anchor.getWidth() - inset * 2);
             popup = new PopupWindow(panel, width, height, false);
             popup.setBackgroundDrawable(background);

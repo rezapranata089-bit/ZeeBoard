@@ -42,6 +42,7 @@ public final class GboardTranslateRuntime {
     });
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong(0L);
     private static final long GEMINI_DELAY_MS = 1200L;
+    private static final ThreadLocal<Boolean> READING_REFERENCE = new ThreadLocal<>();
     private static final ScheduledExecutorService GEMINI_EXECUTOR =
             Executors.newScheduledThreadPool(4);
     private static final ConcurrentHashMap<String, ResolvedHandles> HANDLE_CACHE =
@@ -68,6 +69,7 @@ public final class GboardTranslateRuntime {
         try {
             ResolvedHandles handles = resolveHandles(translator.getClass(), request.getClass(), callback.getClass(), metadataSpec);
             if (handles == null) {
+                GboardGeminiTranslate.trace(null, "Struktur Translate Gboard tidak cocok");
                 return false;
             }
             Object rawQuery = handles.reqQueryField.get(request);
@@ -75,7 +77,12 @@ public final class GboardTranslateRuntime {
                 return false;
             }
             String query = (String) rawQuery;
+            if (Boolean.TRUE.equals(READING_REFERENCE.get())) {
+                return false;
+            }
+            GboardGeminiTranslate.trace(query, "Hook dipanggil, Gemini tidak aktif");
             if (!query.trim().isEmpty() && GboardGeminiTranslate.isActive()) {
+                GboardGeminiTranslate.trace(query, "Menunggu jeda ketik");
                 long geminiGeneration = ACTIVE_GENERATION.incrementAndGet();
                 cancelInFlightChunk();
                 translateWithGemini(translator, request, query, callback, handles, geminiGeneration);
@@ -109,8 +116,14 @@ public final class GboardTranslateRuntime {
             String query,
             ResolvedHandles handles) throws Exception {
         String sample = splitIntoChunks(query, MAX_CHUNK_ENCODED_BYTES).get(0).text;
-        Object future = handles.translateFutureMethod.invoke(
-                translator, cloneRequestWithQuery(request, handles, sample));
+        Object future;
+        READING_REFERENCE.set(true);
+        try {
+            future = handles.translateFutureMethod.invoke(
+                    translator, cloneRequestWithQuery(request, handles, sample));
+        } finally {
+            READING_REFERENCE.remove();
+        }
         Object reference = future instanceof Future<?>
                 ? ((Future<?>) future).get(10, TimeUnit.SECONDS) : null;
         if (reference == null
@@ -135,9 +148,12 @@ public final class GboardTranslateRuntime {
                 return;
             }
             try {
+                GboardGeminiTranslate.trace(query, "Mengambil acuan bahasa dari Google Translate");
                 Object reference = referenceResult(translator, request, query, handles);
+                GboardGeminiTranslate.trace(query, "Menunggu jawaban Gemini");
                 String translated = GboardGeminiTranslate.translate(
                         query, String.valueOf(handles.resultTextField.get(reference)));
+                GboardGeminiTranslate.trace(query, "Hasil Gemini diterima, dikirim ke panel");
                 Object result = handles.resultConstructor.newInstance(STATUS_SUCCESS);
                 handles.resultStatusField.setInt(result, STATUS_SUCCESS);
                 handles.resultTextField.set(result, translated);
@@ -260,7 +276,9 @@ public final class GboardTranslateRuntime {
             }
             try {
                 handles.callbackMethod.invoke(callback, result);
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                Throwable cause = error.getCause() != null ? error.getCause() : error;
+                GboardGeminiTranslate.lastError = "Gagal mengirim hasil ke panel\n" + cause;
             }
         });
     }
