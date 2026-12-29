@@ -153,10 +153,10 @@ public final class GboardTranslateRuntime {
             try {
                 GboardGeminiTranslate.trace(query, "Mengambil acuan bahasa dari Google Translate");
                 Object reference = referenceResult(translator, request, query, handles);
-                GboardGeminiTranslate.trace(query, "Menunggu jawaban Gemini");
+                GboardGeminiTranslate.trace(query, "Menunggu jawaban AI");
                 String translated = GboardGeminiTranslate.translate(
                         query, String.valueOf(handles.resultTextField.get(reference)));
-                GboardGeminiTranslate.trace(query, "Hasil Gemini diterima, dikirim ke panel");
+                GboardGeminiTranslate.trace(query, "Hasil diterima, dikirim ke panel");
                 Object result = handles.resultConstructor.newInstance(STATUS_SUCCESS);
                 handles.resultStatusField.setInt(result, STATUS_SUCCESS);
                 handles.resultTextField.set(result, translated);

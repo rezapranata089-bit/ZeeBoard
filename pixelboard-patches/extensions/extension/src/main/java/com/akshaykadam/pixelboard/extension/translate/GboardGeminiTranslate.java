@@ -38,6 +38,7 @@ public final class GboardGeminiTranslate {
             "\nBalas hanya hasil terjemahan, tanpa penjelasan dan tanpa tanda kutip.";
 
     static volatile String lastError;
+    private static volatile String current = "AI";
     private static volatile String traceQuery;
     private static volatile String stage;
 
@@ -62,8 +63,7 @@ public final class GboardGeminiTranslate {
             return null;
         }
         Context context = GboardPatchesSettings.resolveApplicationContext();
-        return context == null ? null
-                : preferences(context).getString(KEY_MODEL, "").replace("models/", "");
+        return context == null ? null : current;
     }
 
     static String describe(Throwable error) {
@@ -132,12 +132,16 @@ public final class GboardGeminiTranslate {
                 + "\n<acuan>\n" + reference + "\n</acuan>";
         long start = System.currentTimeMillis();
         Exception last = null;
+        String failed = "";
+        current = "AI";
         for (Target target : targets(prefs.getString(KEY_API, ""),
                 prefs.getString(KEY_MODEL, ""), prefs.getString(KEY_PROVIDERS, "[]"))) {
+            current = target.label + "\n" + target.model.replace("models/", "") + failed;
             try {
                 return target.translate(style, text);
             } catch (IOException | JSONException error) {
                 last = error;
+                failed = "\n" + target.label + " gagal: " + describe(error).split("\n")[0];
             }
             if (System.currentTimeMillis() - start > 65000) {
                 break;
