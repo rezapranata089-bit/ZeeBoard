@@ -1,7 +1,7 @@
 {
-  "version": "1.4.3",
-  "created_at": "2026-12-28T10:08:00",
-  "description": "### PixelBoard Patches (v1.4.3)\n\n- Added support for Gboard 18.8.4.1022711984-release-arm64-v8a.\n- Fixed clipboard default retention fallback resource ID (0x7f14090c) on Gboard 18.8.3 and 18.8.4.\n- Included recent Rambler dictation, Writing Tools, Translate clipboard preview, expressive look, and settings regression fixes.",
-  "download_url": "https://raw.githubusercontent.com/Akshayykadam/PixelBoard/main/patches/PixelBoard.mpp",
+  "version": "1.4.3-build20",
+  "created_at": "2026-12-29T10:58:03",
+  "description": "Build #20 (1f6e578)",
+  "download_url": "https://github.com/rezapranata089-bit/ZeeBoard/releases/download/build-20/ZeeBoard-1.4.3-build20.mpp",
   "signature_download_url": ""
 }
