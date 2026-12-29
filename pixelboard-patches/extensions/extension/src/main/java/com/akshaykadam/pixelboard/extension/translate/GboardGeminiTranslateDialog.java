@@ -59,8 +59,7 @@ public final class GboardGeminiTranslateDialog {
         ColorStateList tint = new ColorStateList(
                 new int[][] {{android.R.attr.state_checked}, {}},
                 new int[] {colors[5], colors[4]});
-        enabled.setThumbTintList(tint);
-        enabled.setTrackTintList(tint);
+        ZenithGlass.iosSwitch(enabled, colors[5]);
         enabled.setChecked(prefs.getBoolean(GboardGeminiTranslate.KEY_ENABLED, false));
         connection.addView(enabled);
 
@@ -191,10 +190,7 @@ public final class GboardGeminiTranslateDialog {
                 })
                 .setNegativeButton("Batal", null)
                 .show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    rounded(context, colors[0], colors[2], 28));
-        }
+        ZenithGlass.sheet(dialog, colors[0]);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colors[5]);
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colors[4]);
     }
@@ -204,11 +200,7 @@ public final class GboardGeminiTranslateDialog {
     }
 
     private static Drawable rounded(Context context, int fill, int stroke, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(context, radius));
-        shape.setStroke(dp(context, 1), stroke);
-        return shape;
+        return ZenithGlass.surface(context, fill, radius);
     }
 
     private static TextView text(Context context, String value, int size, int color,
@@ -256,6 +248,7 @@ public final class GboardGeminiTranslateDialog {
         button.setMinHeight(dp(context, 46));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x338AB4F8),
                 rounded(context, fill, stroke, 23), null));
+        ZenithGlass.press(button);
         return button;
     }
 

@@ -352,7 +352,9 @@ public final class GboardTranslateClipboardRuntime {
             int height = dp(context, 170);
             int width = Math.max(dp(context, 180), anchor.getWidth() - inset * 2);
             popup = new PopupWindow(panel, width, height, false);
-            popup.setBackgroundDrawable(background);
+            popup.setBackgroundDrawable(
+                    ZenithGlass.surface(context, dark ? 0xf2262628 : 0xf2f8f8f8, 24));
+            popup.setAnimationStyle(android.R.style.Animation_InputMethod);
             popup.setElevation(dp(context, 6));
             popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
             popup.setClippingEnabled(false);
@@ -410,6 +412,7 @@ public final class GboardTranslateClipboardRuntime {
         button.setText(message(field, title));
         button.setTextColor(color);
         button.setAllCaps(false);
+        ZenithGlass.press(button);
         button.setLayoutParams(new ViewGroup.LayoutParams(-2, -2));
         return button;
     }

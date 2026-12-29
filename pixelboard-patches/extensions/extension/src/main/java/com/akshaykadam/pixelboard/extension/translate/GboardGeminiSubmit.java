@@ -198,7 +198,7 @@ final class GboardGeminiSubmit {
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(pad, pad, pad, 0);
-        panel.setBackground(background);
+        panel.setBackground(ZenithGlass.surface(context, 0xf2262628, 22));
         TextView message = label(context, reason, Color.WHITE, 0);
         message.setMaxLines(4);
         panel.addView(message);
