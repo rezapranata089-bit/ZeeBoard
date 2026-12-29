@@ -90,6 +90,10 @@ android {
     testOptions {
         unitTests.all {
             it.maxHeapSize = "2g"
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
         }
     }
 
