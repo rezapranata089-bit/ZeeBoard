@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: read
 
 concurrency:
@@ -59,6 +59,15 @@ jobs:
           mkdir -p dist
           cp "pixelboard-patches/patches/build/libs/patches-${VER}.mpp" "dist/ZeeBoard-${VER}-build${GITHUB_RUN_NUMBER}.mpp"
 
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" dist/*.mpp --target "$GITHUB_SHA" --prerelease \
+            --title "Build #${GITHUB_RUN_NUMBER}" --notes "Automated build from ${GITHUB_SHA:0:7}" \
+            || gh release upload "$TAG" dist/*.mpp --clobber
+
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
@@ -82,39 +91,65 @@ jobs:
 
           esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
+          ERR=""
+          FILE=""
           case "$JOB_STATUS" in
-            success) LABEL="BUILD SUCCESS" ;;
-            cancelled) LABEL="BUILD CANCELLED" ;;
-            *) LABEL="BUILD FAILED" ;;
+            success)
+              LABEL="BUILD SUCCESS"
+              DESC="Patch bundle has been built and uploaded to the release."
+              FILE=$(ls dist/*.mpp | head -n 1)
+              ;;
+            cancelled)
+              LABEL="BUILD CANCELLED"
+              DESC="The build was cancelled."
+              ;;
+            *)
+              LABEL="BUILD FAILED"
+              DESC="The build failed. Check the log for details."
+              if [ -f build-full.log ]; then
+                FILE=build-full.log
+                ERR=$(grep -E -A3 'What went wrong|^e: |error:' build-full.log | head -n 8 || true)
+                [ -n "$ERR" ] || ERR=$(tail -n 5 build-full.log)
+              fi
+              ;;
           esac
 
           TITLE="${HEAD_MSG%%$'\n'*}"
+          TITLE="${TITLE:-Manual build}"
           TITLE="${TITLE:0:200}"
           NL=$'\n'
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          MSG="<b>${LABEL}</b>${NL}ZeeBoard #${GITHUB_RUN_NUMBER}"
-          if [ -n "$TITLE" ]; then
-            MSG="${MSG}${NL}<blockquote>$(esc "$TITLE")</blockquote>"
-          fi
-          MSG="${MSG}${NL}<b>Commit</b> : <code>${GITHUB_SHA:0:7}</code>${NL}<a href=\"${RUN_URL}\">Workflow run</a>"
+          LINE="━━━━━━━━━━━━━━━━"
+          REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          RUN_URL="${REPO_URL}/actions/runs/${GITHUB_RUN_ID}"
+          COMMIT_URL="${REPO_URL}/commit/${GITHUB_SHA}"
 
-          ARGS=(--form-string "chat_id=${TG_CHAT_ID}" --form-string "parse_mode=HTML")
+          MSG="<b>${LABEL}</b>${NL}<a href=\"${REPO_URL}\">${GITHUB_REPOSITORY}</a>${NL}${LINE}"
+          MSG="${MSG}${NL}${NL}${DESC}${NL}${NL}<blockquote>$(esc "$TITLE")</blockquote>"
+          MSG="${MSG}${NL}<b>Branch</b> : <code>$(esc "$GITHUB_REF_NAME")</code>"
+          MSG="${MSG}${NL}<b>Commit</b> : <code>${GITHUB_SHA:0:7}</code>"
+          MSG="${MSG}${NL}<b>Actor</b> : $(esc "$GITHUB_ACTOR")${NL}${NL}${LINE}"
+          MSG="${MSG}${NL}<b>Run</b> : #${GITHUB_RUN_NUMBER}"
+          MSG="${MSG}${NL}<b>Time</b> : $(TZ=Asia/Makassar date '+%d %b %Y, %H:%M') WITA"
+
+          KEYBOARD=$(jq -nc --arg run "$RUN_URL" --arg commit "$COMMIT_URL" \
+            --arg releases "${REPO_URL}/releases" --arg status "$JOB_STATUS" --arg err "$ERR" \
+            '{inline_keyboard: ([[{text: "Workflow run", url: $run}, {text: "Commit", url: $commit}]]
+              + (if $status == "success" then [[{text: "Releases", url: $releases}]]
+                 elif $err != "" then [[{text: "📋 Salin error", copy_text: {text: $err[0:256]}}]]
+                 else [] end))}')
+
+          ARGS=(--form-string "chat_id=${TG_CHAT_ID}")
           if [ -n "$TG_TOPIC_ID" ]; then
             ARGS+=(--form-string "message_thread_id=${TG_TOPIC_ID}")
           fi
           API="https://api.telegram.org/bot${TG_BOT_TOKEN}"
 
-          FILE=""
-          if [ "$JOB_STATUS" = "success" ]; then
-            FILE=$(ls dist/*.mpp | head -n 1)
-          elif [ -f build-full.log ]; then
-            FILE=build-full.log
-          fi
+          curl -sS --fail-with-body "${API}/sendMessage" "${ARGS[@]}" \
+            --form-string "parse_mode=HTML" \
+            --form-string "text=${MSG}" \
+            --form-string 'link_preview_options={"is_disabled":true}' \
+            --form-string "reply_markup=${KEYBOARD}"
 
           if [ -n "$FILE" ]; then
-            curl -sS --fail-with-body "${API}/sendDocument" "${ARGS[@]}" \
-              --form-string "caption=${MSG}" -F "document=@${FILE}"
-          else
-            curl -sS --fail-with-body "${API}/sendMessage" "${ARGS[@]}" \
-              --form-string "text=${MSG}"
+            curl -sS --fail-with-body "${API}/sendDocument" "${ARGS[@]}" -F "document=@${FILE}"
           fi
