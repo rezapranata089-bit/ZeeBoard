@@ -50,52 +50,25 @@ final class GboardCandidateLetterAnimator {
     private static void animate(TextView view) {
         String text = view.getText().toString();
         String previous = PREVIOUS.put(view, text);
-        if (text.equals(previous) || text.isEmpty() || text.length() > MAX_LETTERS) {
+        if (text.equals(previous) || text.isEmpty()) {
             return;
         }
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) >= 0x250) {
-                return;
-            }
-        }
-        SpannableString styled = new SpannableString(view.getText());
-        int total = DURATION_MS + LETTER_DELAY_MS * text.length();
-        ValueAnimator animator = ValueAnimator.ofInt(0, total);
-        float rise = view.getTextSize() * 0.55f;
-        for (int i = 0; i < text.length(); i++) {
-            if (previous != null && i < previous.length()
-                    && previous.charAt(i) == text.charAt(i)) {
-                continue;
-            }
-            styled.setSpan(new Letter(animator, i * LETTER_DELAY_MS, rise),
-                    i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        view.setText(styled, TextView.BufferType.SPANNABLE);
-        animator.setDuration(total);
-        animator.setInterpolator(null);
-        animator.addUpdateListener(value -> view.invalidate());
-        animator.start();
-    }
-
-    private static final class Letter extends CharacterStyle implements UpdateAppearance {
-        private final ValueAnimator animator;
-        private final int delay;
-        private final float rise;
-
-        Letter(ValueAnimator animator, int delay, float rise) {
-            this.animator = animator;
-            this.delay = delay;
-            this.rise = rise;
-        }
-
-        @Override
-        public void updateDrawState(TextPaint paint) {
-            Object value = animator.getAnimatedValue();
-            int time = value == null ? 0 : (Integer) value;
-            float raw = Math.max(0f, Math.min(1f, (time - delay) / (float) DURATION_MS));
-            float progress = EASING.getInterpolation(raw);
-            paint.setAlpha(Math.round(paint.getAlpha() * progress));
-            paint.baselineShift += Math.round(rise * (1f - progress));
-        }
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        int screen = Math.max(1, view.getResources().getDisplayMetrics().widthPixels);
+        view.animate().cancel();
+        view.setAlpha(0f);
+        view.setScaleX(0.6f);
+        view.setScaleY(0.6f);
+        view.setTranslationY(view.getTextSize() * 0.8f);
+        view.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setStartDelay(Math.max(0, location[0]) * 120L / screen)
+                .setDuration(DURATION_MS)
+                .setInterpolator(EASING)
+                .start();
     }
 }
