@@ -35,32 +35,39 @@ final class GboardCandidateLetterAnimator {
     }
 
     private static final Map<TextView, Letters> ACTIVE = new WeakHashMap<>();
-    private static boolean drawHookSeen;
+    private static final Interpolator EASE =
+            new android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f);
 
     /** Called after Gboard sets the paint color, before it draws the word. */
     static void onDraw(TextView view, Paint paint) {
-        drawHookSeen = true;
+        if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+            return;
+        }
+        Letters letters = ACTIVE.get(view);
+        if (letters == null) {
+            if (!isCandidate(view)) {
+                return;
+            }
+            Letters created = new Letters(view);
+            ACTIVE.put(view, created);
+            view.post(() -> view.getOverlay().add(created));
+            letters = created;
+        }
         String text = view.getText().toString();
-        Letters active = ACTIVE.get(view);
-        if (active != null && active.text.equals(text)) {
+        if (!canSplit(text)) {
+            letters.clear();
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        letters.setBounds(0, 0, view.getWidth(), view.getHeight());
+        if (!text.equals(letters.text)) {
+            letters.update(text, now);
+        }
+        if (letters.running(now)) {
+            letters.paint.set(paint);
+            letters.paint.setTextAlign(Paint.Align.LEFT);
             paint.setAlpha(0);
-            return;
         }
-        if (text.equals(PREVIOUS.get(view)) || !isCandidate(view)) {
-            return;
-        }
-        String previous = PREVIOUS.put(view, text);
-        if (active != null) {
-            ACTIVE.remove(view);
-            view.post(() -> active.stop(view));
-        }
-        if (!canSplit(text) || view.getWidth() == 0) {
-            return;
-        }
-        Letters letters = new Letters(text, previous, new Paint(paint));
-        ACTIVE.put(view, letters);
-        paint.setAlpha(0);
-        view.post(() -> letters.start(view));
     }
 
     private static boolean canSplit(String text) {
@@ -86,76 +93,60 @@ final class GboardCandidateLetterAnimator {
         return false;
     }
 
-    /** Runs after the strip has bound the new candidates to its views. */
+    /** The draw hook detects new words itself. */
     static void schedule(Object holder) {
-        if (holder instanceof View
-                && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
-            View view = (View) holder;
-            view.post(() -> visit(view));
-        }
     }
 
-    private static void visit(View view) {
-        if (view instanceof TextView) {
-            // The draw hook detects new words itself; this only forces a redraw.
-            if (drawHookSeen) {
-                view.invalidate();
-            }
-        } else if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                visit(group.getChildAt(i));
-            }
-        }
+    private static float ease(long elapsed, int duration) {
+        float raw = Math.max(0f, Math.min(1f, elapsed / (float) duration));
+        return EASE.getInterpolation(raw);
     }
 
     private static final class Letters extends Drawable {
-        final String text;
-        private final String previous;
-        private final Paint paint;
-        private final ValueAnimator animator;
-        private final int total;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        String text = "";
+        private String old = "";
+        private final java.lang.ref.WeakReference<TextView> host;
+        private long[] start = new long[MAX_LETTERS];
+        private final float[] x = new float[MAX_LETTERS];
+        private float[] from = new float[MAX_LETTERS];
+        private long changed;
+        private long end;
 
-        Letters(String text, String previous, Paint paint) {
-            this.text = text;
-            this.previous = previous;
-            this.paint = paint;
-            paint.setTextAlign(Paint.Align.LEFT);
-            total = DURATION_MS + LETTER_DELAY_MS * text.length();
-            animator = ValueAnimator.ofInt(0, total);
-            animator.setDuration(total);
-            animator.setInterpolator(null);
+        Letters(TextView view) {
+            host = new java.lang.ref.WeakReference<>(view);
         }
 
-        void start(TextView view) {
-            if (ACTIVE.get(view) != this) {
-                return;
+        void clear() {
+            text = "";
+            old = "";
+            end = 0;
+        }
+
+        boolean running(long now) {
+            return now < end;
+        }
+
+        void update(String next, long now) {
+            long[] starts = new long[MAX_LETTERS];
+            for (int i = 0; i < next.length(); i++) {
+                boolean same = i < text.length() && text.charAt(i) == next.charAt(i);
+                starts[i] = same ? start[i] : now + i * LETTER_DELAY_MS;
             }
-            setBounds(0, 0, view.getWidth(), view.getHeight());
-            view.getOverlay().add(this);
-            animator.addUpdateListener(value -> view.invalidate());
-            animator.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (ACTIVE.get(view) == Letters.this) {
-                        ACTIVE.remove(view);
-                    }
-                    view.getOverlay().remove(Letters.this);
-                    view.invalidate();
-                }
-            });
-            animator.start();
-        }
-
-        void stop(TextView view) {
-            animator.cancel();
-            view.getOverlay().remove(this);
-            view.invalidate();
+            start = starts;
+            from = x.clone();
+            old = text;
+            text = next;
+            changed = now;
+            end = now + 300 + LETTER_DELAY_MS * Math.max(old.length(), next.length());
         }
 
         @Override
         public void draw(Canvas canvas) {
-            int time = (Integer) animator.getAnimatedValue();
+            long now = android.os.SystemClock.uptimeMillis();
+            if (!running(now)) {
+                return;
+            }
             float width = getBounds().width();
             paint.setTextScaleX(1f);
             float measured = paint.measureText(text);
@@ -163,28 +154,40 @@ final class GboardCandidateLetterAnimator {
                 paint.setTextScaleX(width * 0.92f / measured);
                 measured = paint.measureText(text);
             }
-            float x = (width - measured) / 2f;
+            float left = (width - measured) / 2f;
             float baseline = getBounds().height() / 2f - (paint.ascent() + paint.descent()) / 2f;
-            float rise = paint.getTextSize() * 0.5f;
+            float rise = paint.getTextSize() * 0.55f;
             int alpha = paint.getAlpha();
+
+            for (int i = 0; i < old.length(); i++) {
+                if (i < text.length() && old.charAt(i) == text.charAt(i)) {
+                    continue;
+                }
+                long elapsed = now - changed - i * LETTER_DELAY_MS;
+                float out = ease(elapsed, 200);
+                paint.setAlpha(Math.round(alpha * (1f - ease(elapsed, 140))));
+                canvas.drawText(old, i, i + 1, from[i], baseline - rise * out, paint);
+            }
+
             for (int i = 0; i < text.length(); i++) {
-                String letter = text.substring(i, i + 1);
-                float advance = paint.measureText(letter);
-                boolean same = previous != null && i < previous.length()
-                        && previous.charAt(i) == text.charAt(i);
-                float raw = same ? 1f : Math.max(0f, Math.min(1f,
-                        (time - i * LETTER_DELAY_MS) / (float) DURATION_MS));
-                float progress = EASING.getInterpolation(raw);
-                float scale = 0.6f + 0.4f * progress;
+                boolean kept = i < old.length() && old.charAt(i) == text.charAt(i);
+                float target = left + paint.measureText(text, 0, i);
+                x[i] = kept ? from[i] + (target - from[i]) * ease(now - changed, 220) : target;
+                long elapsed = now - start[i];
+                float scale = 0.6f + 0.4f * ease(elapsed, 280);
                 int save = canvas.save();
-                canvas.translate(0, rise * (1f - progress));
-                canvas.scale(scale, scale, x + advance / 2f, baseline);
-                paint.setAlpha(Math.round(alpha * progress));
-                canvas.drawText(letter, x, baseline, paint);
+                canvas.translate(0, rise * (1f - ease(elapsed, 300)));
+                canvas.scale(scale, scale,
+                        x[i] + paint.measureText(text, i, i + 1) / 2f, baseline);
+                paint.setAlpha(Math.round(alpha * ease(elapsed, 220)));
+                canvas.drawText(text, i, i + 1, x[i], baseline, paint);
                 canvas.restoreToCount(save);
-                x += advance;
             }
             paint.setAlpha(alpha);
+            TextView view = host.get();
+            if (view != null) {
+                view.postInvalidateOnAnimation();
+            }
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
