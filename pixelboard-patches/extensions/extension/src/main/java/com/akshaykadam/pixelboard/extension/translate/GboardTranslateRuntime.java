@@ -78,7 +78,7 @@ public final class GboardTranslateRuntime {
             if (!query.trim().isEmpty() && GboardGeminiTranslate.isActive()) {
                 long geminiGeneration = ACTIVE_GENERATION.incrementAndGet();
                 cancelInFlightChunk();
-                translateWithGemini(query, callback, handles, geminiGeneration);
+                translateWithGemini(translator, request, query, callback, handles, geminiGeneration);
                 return true;
             }
             if (!needsChunking(query)) {
@@ -103,7 +103,27 @@ public final class GboardTranslateRuntime {
         }
     }
 
+    private static Object referenceResult(
+            Object translator,
+            Object request,
+            String query,
+            ResolvedHandles handles) throws Exception {
+        String sample = splitIntoChunks(query, MAX_CHUNK_ENCODED_BYTES).get(0).text;
+        Object future = handles.translateFutureMethod.invoke(
+                translator, cloneRequestWithQuery(request, handles, sample));
+        Object reference = future instanceof Future<?>
+                ? ((Future<?>) future).get(10, TimeUnit.SECONDS) : null;
+        if (reference == null
+                || handles.resultStatusField.getInt(reference) != STATUS_SUCCESS
+                || handles.resultTextField.get(reference) == null) {
+            throw new java.io.IOException("Gagal membaca bahasa tujuan dari panel");
+        }
+        return reference;
+    }
+
     private static void translateWithGemini(
+            Object translator,
+            Object request,
             String query,
             Object callback,
             ResolvedHandles handles,
@@ -115,10 +135,13 @@ public final class GboardTranslateRuntime {
                 return;
             }
             try {
-                String translated = GboardGeminiTranslate.translate(query);
+                Object reference = referenceResult(translator, request, query, handles);
+                String translated = GboardGeminiTranslate.translate(
+                        query, String.valueOf(handles.resultTextField.get(reference)));
                 Object result = handles.resultConstructor.newInstance(STATUS_SUCCESS);
                 handles.resultStatusField.setInt(result, STATUS_SUCCESS);
                 handles.resultTextField.set(result, translated);
+                handles.resultLangsField.set(result, handles.resultLangsField.get(reference));
                 dispatchResult(callback, handles, result, generation);
             } catch (Throwable error) {
                 if (generation != ACTIVE_GENERATION.get()) {

@@ -18,9 +18,9 @@ import java.util.List;
 /** Settings dialog for the Gemini translate backend. */
 public final class GboardGeminiTranslateDialog {
     private static final String[][] PRESETS = {
-            {"Santai", "Terjemahkan ke bahasa Inggris dengan gaya santai seperti chat teman."},
-            {"Formal", "Terjemahkan ke bahasa Inggris dengan gaya formal dan sopan."},
-            {"Indonesia", "Terjemahkan ke bahasa Indonesia yang natural."},
+            {"Santai", "Gunakan gaya santai seperti chat teman."},
+            {"Formal", "Gunakan gaya formal dan sopan."},
+            {"Gen Z", "Gunakan gaya gaul Gen Z yang natural."},
     };
 
     private GboardGeminiTranslateDialog() {
@@ -83,7 +83,7 @@ public final class GboardGeminiTranslateDialog {
         panel.addView(prompt);
 
         TextView note = new TextView(context);
-        note.setText("Bahasa tujuan mengikuti prompt, bukan pilihan bahasa di panel. "
+        note.setText("Bahasa tujuan mengikuti panel Translate. Prompt hanya mengatur gaya. "
                 + "Teks dikirim ke Google, jadi jangan terjemahkan data rahasia.");
         panel.addView(note);
 
