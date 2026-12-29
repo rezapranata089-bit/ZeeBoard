@@ -441,7 +441,8 @@ public final class GboardTranslateRuntime {
             Class<?> requestClass,
             Class<?> callbackClass,
             String metadataSpec) {
-        String cacheKey = translatorClass.getName() + "|" + metadataSpec;
+        String cacheKey = translatorClass.getName() + "|" + callbackClass.getName()
+                + "|" + metadataSpec;
         ResolvedHandles cached = HANDLE_CACHE.get(cacheKey);
         if (cached != null) {
             return cached;
@@ -490,7 +491,8 @@ public final class GboardTranslateRuntime {
             Constructor<?> requestConstructor = requestClass.getDeclaredConstructor(builderClass);
             requestConstructor.setAccessible(true);
 
-            Method callbackMethod = callbackClass.getDeclaredMethod(callbackMethodName, resultClass);
+            Method callbackMethod =
+                    resolveDeclaredMethod(callbackClass, callbackMethodName, resultClass);
             callbackMethod.setAccessible(true);
 
             Constructor<?> resultConstructor = resultClass.getDeclaredConstructor(int.class);
