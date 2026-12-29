@@ -27,8 +27,44 @@ final class GboardCandidateLetterAnimator {
     private GboardCandidateLetterAnimator() {
     }
 
+    private static boolean reportedStrip;
+    private static boolean reportedDraw;
+
+    /** Fallback trigger from the candidate text view's own draw pass. */
+    static void onDraw(TextView view) {
+        String text = view.getText().toString();
+        if (text.equals(PREVIOUS.get(view)) || !isCandidate(view)) {
+            return;
+        }
+        if (!reportedDraw) {
+            reportedDraw = true;
+            report(view, "Hook gambar suggestion aktif");
+        }
+        view.post(() -> animate(view));
+    }
+
+    private static boolean isCandidate(View view) {
+        Object parent = view.getParent();
+        while (parent instanceof View) {
+            if (parent.getClass().getName().contains("Candidate")) {
+                return true;
+            }
+            parent = ((View) parent).getParent();
+        }
+        return false;
+    }
+
+    private static void report(View view, String message) {
+        view.post(() -> android.widget.Toast.makeText(
+                view.getContext(), message, android.widget.Toast.LENGTH_LONG).show());
+    }
+
     /** Runs after the strip has bound the new candidates to its views. */
     static void schedule(Object holder) {
+        if (holder instanceof View && !reportedStrip) {
+            reportedStrip = true;
+            report((View) holder, "Hook baris suggestion aktif");
+        }
         if (holder instanceof View
                 && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
             View view = (View) holder;

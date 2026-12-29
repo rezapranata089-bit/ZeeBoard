@@ -87,6 +87,7 @@ public final class GboardCandidateEmojiRuntime {
         if (textView == null || paint == null) {
             return;
         }
+        GboardCandidateLetterAnimator.onDraw(textView);
         CharSequence text = textView.getText();
         if (containsEmoji(text)) {
             paint.setColor(paint.getColor() | 0xFF000000);
