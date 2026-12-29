@@ -4,7 +4,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -26,66 +34,96 @@ public final class GboardGeminiTranslateDialog {
     private GboardGeminiTranslateDialog() {
     }
 
-    public static void show(Activity activity) {
+    /** colors: dialog, card, stroke, primary text, secondary text, accent, field. */
+    public static void show(Activity activity, int[] colors) {
         SharedPreferences prefs = GboardGeminiTranslate.preferences(activity);
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
         Context context = builder.getContext();
-        int padding = Math.round(20 * context.getResources().getDisplayMetrics().density);
 
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(padding, padding / 2, padding, 0);
+        panel.setPadding(dp(context, 16), dp(context, 20), dp(context, 16), dp(context, 4));
+        panel.addView(text(context, "Gemini Translate", 22, colors[3], true));
+        panel.addView(text(context, "Terjemahan dengan gaya pilihanmu", 13, colors[4], false));
 
+        LinearLayout connection = card(context, panel, colors);
         Switch enabled = new Switch(context);
-        enabled.setText("Pakai Gemini di panel Translate");
+        enabled.setText("Aktifkan di panel Translate");
+        enabled.setTextColor(colors[3]);
+        enabled.setTextSize(15);
+        enabled.setMinHeight(dp(context, 48));
+        ColorStateList tint = new ColorStateList(
+                new int[][] {{android.R.attr.state_checked}, {}},
+                new int[] {colors[5], colors[4]});
+        enabled.setThumbTintList(tint);
+        enabled.setTrackTintList(tint);
         enabled.setChecked(prefs.getBoolean(GboardGeminiTranslate.KEY_ENABLED, false));
-        panel.addView(enabled);
+        connection.addView(enabled);
 
+        connection.addView(text(context, "API key", 13, colors[4], false));
         EditText apiKey = new EditText(context);
-        apiKey.setHint("API key Gemini");
+        apiKey.setHint("Tempel API key Gemini");
         apiKey.setSingleLine(true);
         apiKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         apiKey.setText(prefs.getString(GboardGeminiTranslate.KEY_API, ""));
-        panel.addView(apiKey);
+        field(apiKey, colors);
+        add(connection, apiKey, 4);
 
-        Button model = new Button(context);
-        model.setAllCaps(false);
+        TextView reveal = text(context, "Tampilkan key", 13, colors[5], true);
+        reveal.setGravity(Gravity.END);
+        reveal.setPadding(0, dp(context, 8), 0, dp(context, 8));
+        reveal.setOnClickListener(view -> {
+            boolean hidden = apiKey.getTransformationMethod() != null;
+            apiKey.setTransformationMethod(
+                    hidden ? null : PasswordTransformationMethod.getInstance());
+            apiKey.setSelection(apiKey.length());
+            reveal.setText(hidden ? "Sembunyikan key" : "Tampilkan key");
+        });
+        connection.addView(reveal);
+
+        connection.addView(text(context, "Model", 13, colors[4], false));
+        Button model = button(context, colors[6], colors[3], colors[2]);
         String savedModel = prefs.getString(GboardGeminiTranslate.KEY_MODEL, "");
         model.setTag(savedModel);
         model.setText(savedModel.isEmpty() ? "Pilih model" : savedModel);
-        panel.addView(model);
+        add(connection, model, 4);
 
-        Button test = new Button(context);
-        test.setAllCaps(false);
+        Button test = button(context, colors[1], colors[5], colors[5]);
         test.setText("Tes API");
-        panel.addView(test);
+        add(connection, test, 10);
 
-        TextView testResult = new TextView(context);
+        TextView testResult = text(context, "", 13, colors[4], false);
         testResult.setTextIsSelectable(true);
-        panel.addView(testResult);
+        add(connection, testResult, 6);
+
+        LinearLayout styleCard = card(context, panel, colors);
+        styleCard.addView(text(context, "Gaya terjemahan", 15, colors[3], true));
 
         EditText prompt = new EditText(context);
-        prompt.setHint("Prompt gaya terjemahan");
+        prompt.setHint("Contoh: gaya santai seperti chat teman");
         prompt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         prompt.setMinLines(3);
+        prompt.setGravity(Gravity.TOP | Gravity.START);
         prompt.setText(prefs.getString(
                 GboardGeminiTranslate.KEY_PROMPT, GboardGeminiTranslate.DEFAULT_PROMPT));
+        field(prompt, colors);
 
         LinearLayout presets = new LinearLayout(context);
         for (String[] preset : PRESETS) {
-            Button button = new Button(context);
-            button.setAllCaps(false);
-            button.setText(preset[0]);
-            button.setOnClickListener(view -> prompt.setText(preset[1]));
-            presets.addView(button, new LinearLayout.LayoutParams(0, -2, 1f));
+            Button chip = button(context, colors[6], colors[3], colors[2]);
+            chip.setText(preset[0]);
+            chip.setSingleLine(true);
+            chip.setOnClickListener(view -> prompt.setText(preset[1]));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+            params.setMargins(dp(context, 3), 0, dp(context, 3), 0);
+            presets.addView(chip, params);
         }
-        panel.addView(presets);
-        panel.addView(prompt);
+        add(styleCard, presets, 10);
+        add(styleCard, prompt, 10);
 
-        TextView note = new TextView(context);
-        note.setText("Bahasa tujuan mengikuti panel Translate. Prompt hanya mengatur gaya. "
-                + "Teks dikirim ke Google, jadi jangan terjemahkan data rahasia.");
-        panel.addView(note);
+        add(panel, text(context, "Bahasa tujuan mengikuti panel Translate. "
+                + "Teks dikirim ke Google, jadi jangan terjemahkan data rahasia.",
+                12, colors[4], false), 12);
 
         model.setOnClickListener(view -> loadModels(activity, apiKey, model));
         test.setOnClickListener(view -> testApi(activity, apiKey.getText().toString().trim(),
@@ -94,9 +132,8 @@ public final class GboardGeminiTranslateDialog {
         ScrollView scroll = new ScrollView(context);
         scroll.addView(panel);
 
-        builder.setTitle("Gemini Translate")
-                .setView(scroll)
-                .setPositiveButton("Simpan", (dialog, which) -> {
+        AlertDialog dialog = builder.setView(scroll)
+                .setPositiveButton("Simpan", (ignored, which) -> {
                     String key = apiKey.getText().toString().trim();
                     String selected = (String) model.getTag();
                     prefs.edit()
@@ -113,6 +150,72 @@ public final class GboardGeminiTranslateDialog {
                 })
                 .setNegativeButton("Batal", null)
                 .show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    rounded(context, colors[0], colors[2], 28));
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colors[5]);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colors[4]);
+    }
+
+    private static int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    private static Drawable rounded(Context context, int fill, int stroke, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(context, radius));
+        shape.setStroke(dp(context, 1), stroke);
+        return shape;
+    }
+
+    private static TextView text(Context context, String value, int size, int color,
+            boolean bold) {
+        TextView view = new TextView(context);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) {
+            view.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        return view;
+    }
+
+    private static void add(LinearLayout parent, View child, int topMargin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(parent.getContext(), topMargin);
+        parent.addView(child, params);
+    }
+
+    private static LinearLayout card(Context context, LinearLayout parent, int[] colors) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(context, colors[1], colors[2], 20));
+        int padding = dp(context, 14);
+        card.setPadding(padding, padding, padding, padding);
+        add(parent, card, 14);
+        return card;
+    }
+
+    private static void field(EditText input, int[] colors) {
+        Context context = input.getContext();
+        input.setTextColor(colors[3]);
+        input.setHintTextColor(colors[4]);
+        input.setTextSize(15);
+        input.setBackground(rounded(context, colors[6], colors[2], 14));
+        input.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
+    }
+
+    private static Button button(Context context, int fill, int textColor, int stroke) {
+        Button button = new Button(context);
+        button.setAllCaps(false);
+        button.setTextColor(textColor);
+        button.setStateListAnimator(null);
+        button.setMinHeight(dp(context, 46));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x338AB4F8),
+                rounded(context, fill, stroke, 23), null));
+        return button;
     }
 
     private static void testApi(Activity activity, String key, String model, String style,

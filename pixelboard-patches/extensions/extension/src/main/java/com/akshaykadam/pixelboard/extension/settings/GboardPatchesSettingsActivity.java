@@ -3202,7 +3202,10 @@ public final class GboardPatchesSettingsActivity extends Activity
                 "Gemini Translate",
                 "API key, model, dan prompt gaya terjemahan",
                 true,
-                () -> GboardGeminiTranslateDialog.show(GboardPatchesSettingsActivity.this)));
+                () -> GboardGeminiTranslateDialog.show(GboardPatchesSettingsActivity.this,
+                        new int[] {palette.surfaceAlt, palette.surface, palette.surfaceStroke,
+                                palette.textPrimary, palette.textSecondary, palette.accent,
+                                palette.windowBackground})));
 
         List<GboardPatchesSettingsContract.Row> ramblerRows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();
