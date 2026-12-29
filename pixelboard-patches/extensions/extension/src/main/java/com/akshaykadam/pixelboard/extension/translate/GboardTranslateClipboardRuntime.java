@@ -163,7 +163,9 @@ public final class GboardTranslateClipboardRuntime {
         private final WeakReference<Object> extension;
         private final WeakReference<EditText> editor;
         private final Method commit;
-        private final Runnable timeout = this::showUnavailable;
+        private static final int TIMEOUT_SECONDS = 30;
+        private final Runnable progress = this::showProgress;
+        private int waitedSeconds;
         private PopupWindow popup;
         private TextView resultLabel;
         private Button insertButton;
@@ -201,7 +203,7 @@ public final class GboardTranslateClipboardRuntime {
                     || field.length() == 0 || text == null || text.length() == 0) {
                 return;
             }
-            field.removeCallbacks(timeout);
+            field.removeCallbacks(progress);
             result = text.toString();
             render(field, result, true);
         }
@@ -212,7 +214,8 @@ public final class GboardTranslateClipboardRuntime {
             if (field == null) {
                 return;
             }
-            field.removeCallbacks(timeout);
+            field.removeCallbacks(progress);
+            waitedSeconds = 0;
             result = null;
             if (!field.isActivated()) {
                 dismiss();
@@ -226,7 +229,7 @@ public final class GboardTranslateClipboardRuntime {
                 return;
             }
             render(field, message(field, R.string.gboard_patches_translate_clipboard_waiting), false);
-            field.postDelayed(timeout, 12000);
+            field.postDelayed(progress, 1000);
         }
 
         @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
@@ -234,11 +237,22 @@ public final class GboardTranslateClipboardRuntime {
         @Override public void onViewAttachedToWindow(View view) {}
         @Override public void onViewDetachedFromWindow(View view) { close(); }
 
-        private void showUnavailable() {
+        private void showProgress() {
             EditText field = editor.get();
-            if (field != null && field.isAttachedToWindow() && field.isActivated() && result == null) {
-                render(field, message(field, R.string.gboard_patches_translate_clipboard_no_result), false);
+            if (closed || field == null || !field.isAttachedToWindow() || !field.isActivated()
+                    || result != null) {
+                return;
             }
+            waitedSeconds++;
+            if (waitedSeconds >= TIMEOUT_SECONDS) {
+                render(field, message(field, R.string.gboard_patches_translate_clipboard_no_result)
+                        + "\nTidak ada hasil setelah " + TIMEOUT_SECONDS
+                        + " detik. Periksa koneksi, kuota API, atau model yang dipilih.", false);
+                return;
+            }
+            render(field, message(field, R.string.gboard_patches_translate_clipboard_waiting)
+                    + " " + waitedSeconds + " detik", false);
+            field.postDelayed(progress, 1000);
         }
 
         private void render(EditText field, String text, boolean canInsert) {
@@ -347,7 +361,7 @@ public final class GboardTranslateClipboardRuntime {
             if (field != null) {
                 field.removeTextChangedListener(this);
                 field.removeOnAttachStateChangeListener(this);
-                field.removeCallbacks(timeout);
+                field.removeCallbacks(progress);
             }
             result = null;
             dismiss();
