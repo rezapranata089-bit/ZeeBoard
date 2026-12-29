@@ -50,22 +50,21 @@ final class GboardCandidateLetterAnimator {
             }
             Letters created = new Letters(view);
             ACTIVE.put(view, created);
-            view.post(() -> view.getOverlay().add(created));
+            view.post(() -> {
+                view.getOverlay().add(created);
+                created.attached = true;
+                view.invalidate();
+            });
             letters = created;
         }
         String text = view.getText().toString();
-        if (!canSplit(text)) {
-            letters.clear();
-            return;
-        }
-        long now = android.os.SystemClock.uptimeMillis();
+        boolean split = canSplit(text);
         letters.setBounds(0, 0, view.getWidth(), view.getHeight());
-        if (!text.equals(letters.text)) {
-            letters.update(text, now);
-        }
-        if (letters.running(now)) {
-            letters.paint.set(paint);
-            letters.paint.setTextAlign(Paint.Align.LEFT);
+        letters.paint.set(paint);
+        letters.paint.setTextAlign(Paint.Align.LEFT);
+        letters.update(split ? text : "", android.os.SystemClock.uptimeMillis());
+        // This overlay draws every splittable word, so there is no handoff jump.
+        if (split && letters.attached) {
             paint.setAlpha(0);
         }
     }
@@ -102,51 +101,79 @@ final class GboardCandidateLetterAnimator {
         return EASE.getInterpolation(raw);
     }
 
+    private static final class Glyph {
+        String letter;
+        long start;
+        float x;
+        float velocity;
+        boolean placed;
+
+        /** Critically damped spring, so a new target keeps the current velocity. */
+        void moveTo(float target, float seconds) {
+            if (!placed) {
+                x = target;
+                placed = true;
+                return;
+            }
+            float omega = 20f;
+            float offset = x - target;
+            float push = velocity + omega * offset;
+            float decay = (float) Math.exp(-omega * seconds);
+            x = target + (offset + push * seconds) * decay;
+            velocity = (velocity - omega * push * seconds) * decay;
+        }
+    }
+
     private static final class Letters extends Drawable {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        String text = "";
-        private String old = "";
+        boolean attached;
+        private String text = "";
+        private final java.util.ArrayList<Glyph> current = new java.util.ArrayList<>();
+        private final java.util.ArrayList<Glyph> leaving = new java.util.ArrayList<>();
         private final java.lang.ref.WeakReference<TextView> host;
-        private long[] start = new long[MAX_LETTERS];
-        private final float[] x = new float[MAX_LETTERS];
-        private float[] from = new float[MAX_LETTERS];
-        private long changed;
-        private long end;
+        private long frame;
 
         Letters(TextView view) {
             host = new java.lang.ref.WeakReference<>(view);
         }
 
-        void clear() {
-            text = "";
-            old = "";
-            end = 0;
-        }
-
-        boolean running(long now) {
-            return now < end;
-        }
-
         void update(String next, long now) {
-            long[] starts = new long[MAX_LETTERS];
-            for (int i = 0; i < next.length(); i++) {
-                boolean same = i < text.length() && text.charAt(i) == next.charAt(i);
-                starts[i] = same ? start[i] : now + i * LETTER_DELAY_MS;
+            if (next.equals(text)) {
+                return;
             }
-            start = starts;
-            from = x.clone();
-            old = text;
+            int first = 0;
+            while (first < next.length() && first < text.length()
+                    && next.charAt(first) == text.charAt(first)) {
+                first++;
+            }
+            for (int i = current.size() - 1; i >= 0; i--) {
+                if (i >= next.length() || !current.get(i).letter.equals(next.substring(i, i + 1))) {
+                    Glyph old = current.get(i);
+                    old.start = now + Math.max(0, i - first) * (LETTER_DELAY_MS / 2);
+                    leaving.add(old);
+                }
+            }
+            java.util.ArrayList<Glyph> kept = new java.util.ArrayList<>(current);
+            current.clear();
+            for (int i = 0; i < next.length(); i++) {
+                String letter = next.substring(i, i + 1);
+                Glyph glyph = i < kept.size() && kept.get(i).letter.equals(letter)
+                        ? kept.get(i) : null;
+                if (glyph == null) {
+                    glyph = new Glyph();
+                    glyph.letter = letter;
+                    glyph.start = now + Math.max(0, i - first) * LETTER_DELAY_MS;
+                }
+                current.add(glyph);
+            }
             text = next;
-            changed = now;
-            end = now + 300 + LETTER_DELAY_MS * Math.max(old.length(), next.length());
         }
 
         @Override
         public void draw(Canvas canvas) {
             long now = android.os.SystemClock.uptimeMillis();
-            if (!running(now)) {
-                return;
-            }
+            float seconds = frame == 0 ? 0.016f : Math.min(0.032f, (now - frame) / 1000f);
+            frame = now;
             float width = getBounds().width();
             paint.setTextScaleX(1f);
             float measured = paint.measureText(text);
@@ -154,39 +181,45 @@ final class GboardCandidateLetterAnimator {
                 paint.setTextScaleX(width * 0.92f / measured);
                 measured = paint.measureText(text);
             }
-            float left = (width - measured) / 2f;
+            float target = (width - measured) / 2f;
             float baseline = getBounds().height() / 2f - (paint.ascent() + paint.descent()) / 2f;
-            float rise = paint.getTextSize() * 0.55f;
+            float rise = paint.getTextSize() * 0.5f;
             int alpha = paint.getAlpha();
+            boolean moving = false;
 
-            for (int i = 0; i < old.length(); i++) {
-                if (i < text.length() && old.charAt(i) == text.charAt(i)) {
+            for (int i = leaving.size() - 1; i >= 0; i--) {
+                Glyph glyph = leaving.get(i);
+                long elapsed = now - glyph.start;
+                if (elapsed >= 200) {
+                    leaving.remove(i);
                     continue;
                 }
-                long elapsed = now - changed - i * LETTER_DELAY_MS;
-                float out = ease(elapsed, 200);
                 paint.setAlpha(Math.round(alpha * (1f - ease(elapsed, 140))));
-                canvas.drawText(old, i, i + 1, from[i], baseline - rise * out, paint);
+                canvas.drawText(glyph.letter, glyph.x, baseline - rise * ease(elapsed, 200), paint);
+                moving = true;
             }
 
-            for (int i = 0; i < text.length(); i++) {
-                boolean kept = i < old.length() && old.charAt(i) == text.charAt(i);
-                float target = left + paint.measureText(text, 0, i);
-                x[i] = kept ? from[i] + (target - from[i]) * ease(now - changed, 220) : target;
-                long elapsed = now - start[i];
+            for (Glyph glyph : current) {
+                glyph.moveTo(target, seconds);
+                float advance = paint.measureText(glyph.letter);
+                long elapsed = now - glyph.start;
                 float scale = 0.6f + 0.4f * ease(elapsed, 280);
                 int save = canvas.save();
                 canvas.translate(0, rise * (1f - ease(elapsed, 300)));
-                canvas.scale(scale, scale,
-                        x[i] + paint.measureText(text, i, i + 1) / 2f, baseline);
+                canvas.scale(scale, scale, glyph.x + advance / 2f, baseline);
                 paint.setAlpha(Math.round(alpha * ease(elapsed, 220)));
-                canvas.drawText(text, i, i + 1, x[i], baseline, paint);
+                canvas.drawText(glyph.letter, glyph.x, baseline, paint);
                 canvas.restoreToCount(save);
+                moving |= elapsed < 300 || Math.abs(glyph.x - target) > 0.3f
+                        || Math.abs(glyph.velocity) > 4f;
+                target += advance;
             }
             paint.setAlpha(alpha);
             TextView view = host.get();
-            if (view != null) {
+            if (moving && view != null) {
                 view.postInvalidateOnAnimation();
+            } else {
+                frame = 0;
             }
         }
 
