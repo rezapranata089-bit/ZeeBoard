@@ -7,7 +7,9 @@ import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -240,7 +242,8 @@ final class GboardGeminiSubmit {
         private boolean error;
 
         Shine() {
-            animator.setDuration(1100);
+            animator.setDuration(2400);
+            animator.setInterpolator(new android.view.animation.LinearInterpolator());
             animator.setRepeatCount(ValueAnimator.INFINITE);
             animator.addUpdateListener(value -> invalidateSelf());
         }
@@ -261,17 +264,44 @@ final class GboardGeminiSubmit {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(5);
                 paint.setColor(0xfff28b82);
-            } else {
-                float band = rect.width() * 0.35f;
-                float start = rect.left - band
-                        + (rect.width() + band) * (float) animator.getAnimatedValue();
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.WHITE);
-                paint.setShader(new LinearGradient(start, 0, start + band, 0,
-                        new int[] {0x008ab4f8, 0x558ab4f8, 0x008ab4f8}, null,
-                        Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(rect, radius, radius, paint);
+                return;
             }
-            canvas.drawRoundRect(rect, radius, radius, paint);
+            double phase = 2 * Math.PI * (float) animator.getAnimatedValue();
+            int[] colors = {0x4285f4, 0xea4335, 0xfbbc04, 0x34a853};
+            Path pill = new Path();
+            pill.addRoundRect(rect, radius, radius, Path.Direction.CW);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            int save = canvas.save();
+            canvas.clipPath(pill);
+
+            // Soft color waves rising from the bottom edge.
+            float spread = rect.width() * 0.22f;
+            for (int i = 0; i < colors.length; i++) {
+                double wave = phase + i * Math.PI / 2;
+                float x = rect.left + rect.width() * (0.14f + 0.24f * i)
+                        + (float) Math.sin(wave) * rect.width() * 0.08f;
+                float rise = rect.height() * (0.55f + 0.2f * (float) Math.sin(wave * 2));
+                paint.setShader(new RadialGradient(0, 0, spread,
+                        new int[] {0xb0000000 | colors[i], 0x40000000 | colors[i], colors[i]},
+                        new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                int layer = canvas.save();
+                canvas.translate(x, rect.bottom);
+                canvas.scale(1f, rise / spread);
+                canvas.drawCircle(0, 0, spread, paint);
+                canvas.restoreToCount(layer);
+            }
+
+            // Bright flowing line along the bottom.
+            float shift = rect.width() * (float) animator.getAnimatedValue();
+            paint.setShader(new LinearGradient(rect.left + shift, 0,
+                    rect.left + shift + rect.width(), 0,
+                    new int[] {0xff4285f4, 0xffea4335, 0xfffbbc04, 0xff34a853, 0xff4285f4},
+                    null, Shader.TileMode.REPEAT));
+            canvas.drawRect(rect.left, rect.bottom - rect.height() * 0.05f,
+                    rect.right, rect.bottom, paint);
+            canvas.restoreToCount(save);
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
