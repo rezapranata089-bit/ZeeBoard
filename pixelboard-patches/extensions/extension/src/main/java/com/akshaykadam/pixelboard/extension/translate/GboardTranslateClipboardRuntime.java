@@ -163,7 +163,7 @@ public final class GboardTranslateClipboardRuntime {
         private final WeakReference<Object> extension;
         private final WeakReference<EditText> editor;
         private final Method commit;
-        private static final int TIMEOUT_SECONDS = 30;
+        private static final int TIMEOUT_SECONDS = 50;
         private final Runnable progress = this::showProgress;
         private int waitedSeconds;
         private PopupWindow popup;
@@ -216,6 +216,7 @@ public final class GboardTranslateClipboardRuntime {
             }
             field.removeCallbacks(progress);
             waitedSeconds = 0;
+            GboardGeminiTranslate.lastError = null;
             result = null;
             if (!field.isActivated()) {
                 dismiss();
@@ -243,6 +244,11 @@ public final class GboardTranslateClipboardRuntime {
                     || result != null) {
                 return;
             }
+            String error = GboardGeminiTranslate.lastError;
+            if (error != null) {
+                render(field, error, false);
+                return;
+            }
             waitedSeconds++;
             if (waitedSeconds >= TIMEOUT_SECONDS) {
                 render(field, message(field, R.string.gboard_patches_translate_clipboard_no_result)
@@ -250,8 +256,15 @@ public final class GboardTranslateClipboardRuntime {
                         + " detik. Periksa koneksi, kuota API, atau model yang dipilih.", false);
                 return;
             }
-            render(field, message(field, R.string.gboard_patches_translate_clipboard_waiting)
-                    + " " + waitedSeconds + " detik", false);
+            String model = GboardGeminiTranslate.activeModel();
+            String status = model == null
+                    ? message(field, R.string.gboard_patches_translate_clipboard_waiting)
+                    : "Menerjemahkan dengan " + model;
+            status += "\nWaktu berjalan: " + waitedSeconds + " detik";
+            if (waitedSeconds >= 8) {
+                status += "\nMasih menunggu respons server…";
+            }
+            render(field, status, false);
             field.postDelayed(progress, 1000);
         }
 

@@ -55,6 +55,15 @@ public final class GboardGeminiTranslateDialog {
         model.setText(savedModel.isEmpty() ? "Pilih model" : savedModel);
         panel.addView(model);
 
+        Button test = new Button(context);
+        test.setAllCaps(false);
+        test.setText("Tes API");
+        panel.addView(test);
+
+        TextView testResult = new TextView(context);
+        testResult.setTextIsSelectable(true);
+        panel.addView(testResult);
+
         EditText prompt = new EditText(context);
         prompt.setHint("Prompt gaya terjemahan");
         prompt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -79,6 +88,8 @@ public final class GboardGeminiTranslateDialog {
         panel.addView(note);
 
         model.setOnClickListener(view -> loadModels(activity, apiKey, model));
+        test.setOnClickListener(view -> testApi(activity, apiKey.getText().toString().trim(),
+                (String) model.getTag(), prompt.getText().toString().trim(), test, testResult));
 
         ScrollView scroll = new ScrollView(context);
         scroll.addView(panel);
@@ -102,6 +113,35 @@ public final class GboardGeminiTranslateDialog {
                 })
                 .setNegativeButton("Batal", null)
                 .show();
+    }
+
+    private static void testApi(Activity activity, String key, String model, String style,
+            Button test, TextView output) {
+        if (key.isEmpty() || model.isEmpty()) {
+            output.setText("Isi API key dan pilih model dulu.");
+            return;
+        }
+        test.setEnabled(false);
+        test.setText("Menguji…");
+        output.setText("Menghubungi Gemini, mohon tunggu…");
+        new Thread(() -> {
+            long start = System.currentTimeMillis();
+            String message;
+            try {
+                String translated = GboardGeminiTranslate.translate(
+                        key, model, style, "Halo, apa kabar?");
+                message = "✅ API berfungsi ("
+                        + (System.currentTimeMillis() - start) + " ms)\nHasil: " + translated;
+            } catch (Exception error) {
+                message = "❌ " + GboardGeminiTranslate.describe(error);
+            }
+            String finalMessage = message;
+            activity.runOnUiThread(() -> {
+                test.setEnabled(true);
+                test.setText("Tes API");
+                output.setText(finalMessage);
+            });
+        }).start();
     }
 
     private static void loadModels(Activity activity, EditText apiKey, Button model) {
@@ -131,7 +171,8 @@ public final class GboardGeminiTranslateDialog {
                 });
             } catch (Exception error) {
                 activity.runOnUiThread(() -> restore(model));
-                GboardGeminiTranslate.toast("Gagal memuat model: " + error.getMessage());
+                GboardGeminiTranslate.toast(
+                        "Gagal memuat model. " + GboardGeminiTranslate.describe(error));
             }
         }).start();
     }

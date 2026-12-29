@@ -43,7 +43,7 @@ public final class GboardTranslateRuntime {
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong(0L);
     private static final long GEMINI_DELAY_MS = 1200L;
     private static final ScheduledExecutorService GEMINI_EXECUTOR =
-            Executors.newScheduledThreadPool(2);
+            Executors.newScheduledThreadPool(4);
     private static final ConcurrentHashMap<String, ResolvedHandles> HANDLE_CACHE =
             new ConcurrentHashMap<>();
     private static volatile Future<?> inFlightChunkFuture;
@@ -108,6 +108,7 @@ public final class GboardTranslateRuntime {
             Object callback,
             ResolvedHandles handles,
             long generation) {
+        GboardGeminiTranslate.lastError = null;
         // Waits for a typing pause so each keystroke does not spend API quota.
         GEMINI_EXECUTOR.schedule(() -> {
             if (generation != ACTIVE_GENERATION.get()) {
@@ -123,7 +124,9 @@ public final class GboardTranslateRuntime {
                 if (generation != ACTIVE_GENERATION.get()) {
                     return;
                 }
-                GboardGeminiTranslate.toast("Gemini: " + error.getMessage());
+                String reason = GboardGeminiTranslate.describe(error);
+                GboardGeminiTranslate.lastError = reason;
+                GboardGeminiTranslate.toast("Gemini: " + reason);
                 try {
                     dispatchResult(callback, handles, createErrorResult(handles, STATUS_ERROR), generation);
                 } catch (Throwable ignored) {

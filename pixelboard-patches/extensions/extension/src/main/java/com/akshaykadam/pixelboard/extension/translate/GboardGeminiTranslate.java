@@ -36,7 +36,50 @@ public final class GboardGeminiTranslate {
     private static final String OUTPUT_RULE =
             "\nBalas hanya hasil terjemahan, tanpa penjelasan dan tanpa tanda kutip.";
 
+    static volatile String lastError;
+
     private GboardGeminiTranslate() {
+    }
+
+    static String activeModel() {
+        if (!isActive()) {
+            return null;
+        }
+        Context context = GboardPatchesSettings.resolveApplicationContext();
+        return context == null ? null
+                : preferences(context).getString(KEY_MODEL, "").replace("models/", "");
+    }
+
+    static String describe(Throwable error) {
+        String detail = error.getMessage() == null
+                ? error.getClass().getSimpleName() : error.getMessage();
+        String reason;
+        if (error instanceof java.net.UnknownHostException
+                || error instanceof java.net.ConnectException) {
+            reason = "Tidak bisa terhubung ke Google. Periksa internet, DNS, atau VPN.";
+        } else if (error instanceof java.net.SocketTimeoutException) {
+            reason = "Waktu tunggu habis. Coba lagi atau pilih model yang lebih ringan.";
+        } else if (error instanceof javax.net.ssl.SSLException) {
+            reason = "Koneksi aman gagal. Periksa jam perangkat atau VPN.";
+        } else if (error instanceof SecurityException) {
+            reason = "Aplikasi tidak punya izin mengakses jaringan.";
+        } else if (detail.startsWith("HTTP 400")) {
+            reason = "Permintaan ditolak (400). Periksa API key dan model.";
+        } else if (detail.startsWith("HTTP 401") || detail.startsWith("HTTP 403")) {
+            reason = "API key ditolak atau tidak punya izin.";
+        } else if (detail.startsWith("HTTP 404")) {
+            reason = "Model tidak ditemukan atau sudah tidak tersedia.";
+        } else if (detail.startsWith("HTTP 429")) {
+            reason = "Kuota habis atau permintaan terlalu sering.";
+        } else if (detail.startsWith("HTTP 5")) {
+            reason = "Server Gemini sedang sibuk. Coba lagi atau ganti model.";
+        } else {
+            reason = "Terjemahan gagal.";
+        }
+        if (detail.length() > 220) {
+            detail = detail.substring(0, 220) + "…";
+        }
+        return reason + "\nDetail: " + detail;
     }
 
     static SharedPreferences preferences(Context context) {
@@ -66,15 +109,27 @@ public final class GboardGeminiTranslate {
             throw new IOException("Aplikasi belum siap");
         }
         SharedPreferences prefs = preferences(context);
-        String prompt = prefs.getString(KEY_PROMPT, DEFAULT_PROMPT) + OUTPUT_RULE;
+        return translate(
+                prefs.getString(KEY_API, ""),
+                prefs.getString(KEY_MODEL, ""),
+                prefs.getString(KEY_PROMPT, DEFAULT_PROMPT),
+                text);
+    }
 
+    static String translate(String apiKey, String model, String style, String text)
+            throws IOException, JSONException {
         JSONObject body = new JSONObject()
-                .put("systemInstruction", content(prompt))
+                .put("systemInstruction", content(style + OUTPUT_RULE))
                 .put("contents", new JSONArray().put(content(text).put("role", "user")));
+        if (model.startsWith("models/gemini-3")) {
+            // Lower thinking keeps short translations fast.
+            body.put("generationConfig", new JSONObject()
+                    .put("thinkingConfig", new JSONObject().put("thinkingLevel", "low")));
+        }
 
         JSONObject response = request(
-                BASE_URL + prefs.getString(KEY_MODEL, "") + ":generateContent",
-                prefs.getString(KEY_API, ""),
+                BASE_URL + model + ":generateContent",
+                apiKey,
                 body.toString());
 
         StringBuilder result = new StringBuilder();
