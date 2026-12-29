@@ -112,6 +112,22 @@ public final class GboardGeminiTranslateDialog {
         } catch (JSONException ignored) {
             // Start with an empty list when the saved value cannot be read.
         }
+        boolean hasGemini = false;
+        for (int i = 0; i < providers.getChildCount(); i++) {
+            hasGemini |= ((EditText[]) providers.getChildAt(i).getTag()).length == 0;
+        }
+        if (!hasGemini) {
+            JSONObject gemini = new JSONObject();
+            try {
+                gemini.put("gemini", true);
+            } catch (JSONException ignored) {
+                // A boolean is always a valid JSON value.
+            }
+            addProvider(providers, gemini, colors);
+            move(providers, providers.getChildAt(providers.getChildCount() - 1),
+                    -providers.getChildCount());
+        }
+        add(panel, text(context, "API dicoba dari urutan paling atas.", 12, colors[4], false), 8);
         Button addButton = button(context, colors[1], colors[5], colors[5]);
         addButton.setText("+ Tambah provider");
         addButton.setOnClickListener(
@@ -246,11 +262,13 @@ public final class GboardGeminiTranslateDialog {
     private static void addProvider(LinearLayout list, JSONObject saved, int[] colors) {
         Context context = list.getContext();
         LinearLayout card = card(context, list, colors);
-        card.addView(text(context, "Provider cadangan", 15, colors[3], true));
+        boolean gemini = saved.optBoolean("gemini");
+        card.addView(text(context, gemini ? "Gemini (key & model di atas)" : "Provider",
+                15, colors[3], true));
         String[] names = {"endpoint", "model", "keys"};
         String[] hints = {"https://contoh.com/v1", "Nama model", "API key, pisahkan koma"};
-        EditText[] inputs = new EditText[names.length];
-        for (int i = 0; i < names.length; i++) {
+        EditText[] inputs = new EditText[gemini ? 0 : names.length];
+        for (int i = 0; i < inputs.length; i++) {
             EditText input = new EditText(context);
             input.setHint(hints[i]);
             input.setSingleLine(true);
@@ -263,11 +281,36 @@ public final class GboardGeminiTranslateDialog {
             inputs[i] = input;
         }
         card.setTag(inputs);
-        TextView remove = text(context, "Hapus provider", 13, 0xfff28b82, true);
-        remove.setGravity(Gravity.END);
-        remove.setPadding(0, dp(context, 10), 0, 0);
-        remove.setOnClickListener(view -> list.removeView(card));
-        card.addView(remove);
+
+        LinearLayout order = new LinearLayout(context);
+        String[] labels = {"▲ Naik", "▼ Turun"};
+        for (int i = 0; i < labels.length; i++) {
+            int step = i == 0 ? -1 : 1;
+            Button arrow = button(context, colors[6], colors[3], colors[2]);
+            arrow.setText(labels[i]);
+            arrow.setOnClickListener(view -> move(list, card, step));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+            params.setMargins(dp(context, 3), 0, dp(context, 3), 0);
+            order.addView(arrow, params);
+        }
+        add(card, order, 10);
+
+        if (!gemini) {
+            TextView remove = text(context, "Hapus provider", 13, 0xfff28b82, true);
+            remove.setGravity(Gravity.END);
+            remove.setPadding(0, dp(context, 10), 0, 0);
+            remove.setOnClickListener(view -> list.removeView(card));
+            card.addView(remove);
+        }
+    }
+
+    private static void move(LinearLayout list, View card, int step) {
+        int current = list.indexOfChild(card);
+        int target = Math.max(0, Math.min(list.getChildCount() - 1, current + step));
+        if (target != current) {
+            list.removeViewAt(current);
+            list.addView(card, target);
+        }
     }
 
     private static String collect(LinearLayout list) {
@@ -275,6 +318,10 @@ public final class GboardGeminiTranslateDialog {
         for (int i = 0; i < list.getChildCount(); i++) {
             EditText[] inputs = (EditText[]) list.getChildAt(i).getTag();
             try {
+                if (inputs.length == 0) {
+                    result.put(new JSONObject().put("gemini", true));
+                    continue;
+                }
                 result.put(new JSONObject()
                         .put("endpoint", inputs[0].getText().toString().trim())
                         .put("model", inputs[1].getText().toString().trim())

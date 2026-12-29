@@ -154,22 +154,24 @@ public final class GboardGeminiTranslate {
 
     static List<Target> targets(String geminiKeys, String geminiModel, String providers) {
         List<Target> targets = new ArrayList<>();
-        int number = 1;
-        for (String key : geminiKeys.split("[\\s,;]+")) {
-            if (!key.isEmpty() && !geminiModel.isEmpty()) {
-                targets.add(new Target("Gemini key " + number++, null, geminiModel, key));
-            }
-        }
+        boolean geminiAdded = false;
         try {
             JSONArray list = new JSONArray(providers);
+            int provider = 0;
             for (int i = 0; i < list.length(); i++) {
                 JSONObject item = list.getJSONObject(i);
+                if (item.optBoolean("gemini")) {
+                    addGemini(targets, targets.size(), geminiKeys, geminiModel);
+                    geminiAdded = true;
+                    continue;
+                }
+                provider++;
                 String endpoint = item.optString("endpoint").trim();
                 String model = item.optString("model").trim();
-                number = 1;
+                int number = 1;
                 for (String key : item.optString("keys").split("[\\s,;]+")) {
                     if (!key.isEmpty() && !endpoint.isEmpty() && !model.isEmpty()) {
-                        targets.add(new Target("Provider " + (i + 1) + " key " + number++,
+                        targets.add(new Target("Provider " + provider + " key " + number++,
                                 endpoint, model, key));
                     }
                 }
@@ -177,7 +179,19 @@ public final class GboardGeminiTranslate {
         } catch (JSONException ignored) {
             // A damaged provider list must not disable the Gemini keys.
         }
+        if (!geminiAdded) {
+            addGemini(targets, 0, geminiKeys, geminiModel);
+        }
         return targets;
+    }
+
+    private static void addGemini(List<Target> targets, int index, String keys, String model) {
+        int number = 1;
+        for (String key : keys.split("[\\s,;]+")) {
+            if (!key.isEmpty() && !model.isEmpty()) {
+                targets.add(index++, new Target("Gemini key " + number++, null, model, key));
+            }
+        }
     }
 
     static final class Target {
