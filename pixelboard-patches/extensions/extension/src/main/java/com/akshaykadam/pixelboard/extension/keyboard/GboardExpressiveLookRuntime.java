@@ -801,7 +801,7 @@ public final class GboardExpressiveLookRuntime {
                 int fill = KeyboardThemeColors.extractKeyFillColor(imeAction, keyboardBg);
                 if (fill != 0) {
                     int iconColor = KeyboardThemeColors.extractForegroundColor(imeAction);
-                    int liftedFill = KeyboardThemeColors.deriveSurfaceColor(fill, iconColor, 0.08f);
+                    int liftedFill = KeyboardThemeColors.deriveSurfaceColor(fill, 0xFFFFFFFF, 0.10f);
                     int icon = KeyboardThemeColors.ensureContrastingIcon(liftedFill, iconColor);
                     return rememberKeyboardColors(keyboardBg, liftedFill, icon);
                 }
