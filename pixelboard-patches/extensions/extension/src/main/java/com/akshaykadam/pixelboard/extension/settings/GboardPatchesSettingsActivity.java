@@ -82,6 +82,7 @@ import android.widget.TextView;
 import android.widget.VideoView;
 import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSettings;
+import com.akshaykadam.pixelboard.extension.translate.GboardGeminiTranslateDialog;
 import com.akshaykadam.pixelboard.extension.translate.GboardTranslateClipboardRuntime;
 import com.akshaykadam.pixelboard.extension.writingtools.GboardAiWritingToolsSettings;
 import java.io.File;
@@ -3196,6 +3197,12 @@ public final class GboardPatchesSettingsActivity extends Activity
                                 GboardTranslateClipboardRuntime.PREF_KEY_PREVIEW_ENABLED, enabled).apply();
                     }
                 }));
+
+        writingToolsRows.add(new GboardPatchesSettingsContract.NavigationRow(
+                "Gemini Translate",
+                "API key, model, dan prompt gaya terjemahan",
+                true,
+                () -> GboardGeminiTranslateDialog.show(GboardPatchesSettingsActivity.this)));
 
         List<GboardPatchesSettingsContract.Row> ramblerRows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();

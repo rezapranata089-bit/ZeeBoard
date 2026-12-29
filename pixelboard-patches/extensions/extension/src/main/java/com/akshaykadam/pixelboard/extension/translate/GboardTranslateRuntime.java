@@ -20,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -39,6 +41,9 @@ public final class GboardTranslateRuntime {
         return thread;
     });
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong(0L);
+    private static final long GEMINI_DELAY_MS = 1200L;
+    private static final ScheduledExecutorService GEMINI_EXECUTOR =
+            Executors.newScheduledThreadPool(2);
     private static final ConcurrentHashMap<String, ResolvedHandles> HANDLE_CACHE =
             new ConcurrentHashMap<>();
     private static volatile Future<?> inFlightChunkFuture;
@@ -70,6 +75,12 @@ public final class GboardTranslateRuntime {
                 return false;
             }
             String query = (String) rawQuery;
+            if (!query.trim().isEmpty() && GboardGeminiTranslate.isActive()) {
+                long geminiGeneration = ACTIVE_GENERATION.incrementAndGet();
+                cancelInFlightChunk();
+                translateWithGemini(query, callback, handles, geminiGeneration);
+                return true;
+            }
             if (!needsChunking(query)) {
                 // Cancel any older oversized translation still running so it cannot overwrite short queries.
                 ACTIVE_GENERATION.incrementAndGet();
@@ -90,6 +101,35 @@ public final class GboardTranslateRuntime {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static void translateWithGemini(
+            String query,
+            Object callback,
+            ResolvedHandles handles,
+            long generation) {
+        // Waits for a typing pause so each keystroke does not spend API quota.
+        GEMINI_EXECUTOR.schedule(() -> {
+            if (generation != ACTIVE_GENERATION.get()) {
+                return;
+            }
+            try {
+                String translated = GboardGeminiTranslate.translate(query);
+                Object result = handles.resultConstructor.newInstance(STATUS_SUCCESS);
+                handles.resultStatusField.setInt(result, STATUS_SUCCESS);
+                handles.resultTextField.set(result, translated);
+                dispatchResult(callback, handles, result, generation);
+            } catch (Throwable error) {
+                if (generation != ACTIVE_GENERATION.get()) {
+                    return;
+                }
+                GboardGeminiTranslate.toast("Gemini: " + error.getMessage());
+                try {
+                    dispatchResult(callback, handles, createErrorResult(handles, STATUS_ERROR), generation);
+                } catch (Throwable ignored) {
+                }
+            }
+        }, GEMINI_DELAY_MS, TimeUnit.MILLISECONDS);
     }
 
     private static void executeChunked(
