@@ -73,6 +73,9 @@ public final class GboardTranslateClipboardRuntime {
             EditText editor = getTranslationEditor(keyboard);
             boolean enabled = editor != null && Boolean.TRUE.equals(clipboardAllowed.get(keyboard))
                     && isPreviewEnabled(GboardPatchesSettings.preferences(editor.getContext()));
+            if (editor != null) {
+                GboardGeminiSubmit.attach(editor, enabled);
+            }
             Session previous = sessions.get(extension);
             if (enabled && previous != null && !previous.closed && previous.editor.get() == editor) {
                 return;
@@ -103,6 +106,7 @@ public final class GboardTranslateClipboardRuntime {
     }
 
     public static void onClose(Object keyboard) {
+        GboardGeminiSubmit.detach();
         Session session = keyboardSessions.remove(keyboard);
         if (session != null) {
             // Keep suppressing late native callbacks until Translate is opened again.
@@ -229,7 +233,9 @@ public final class GboardTranslateClipboardRuntime {
                 render(field, message(field, R.string.gboard_patches_translate_clipboard_ready), false);
                 return;
             }
-            render(field, message(field, R.string.gboard_patches_translate_clipboard_waiting), false);
+            render(field, GboardGeminiTranslate.activeModel() != null
+                    ? "Tekan Enter untuk menerjemahkan"
+                    : message(field, R.string.gboard_patches_translate_clipboard_waiting), false);
             field.postDelayed(progress, 1000);
         }
 
@@ -247,6 +253,13 @@ public final class GboardTranslateClipboardRuntime {
             String error = GboardGeminiTranslate.lastError;
             if (error != null) {
                 render(field, error, false);
+                return;
+            }
+            if (GboardGeminiTranslate.activeModel() != null
+                    && !GboardGeminiSubmit.isRunning(field.getText().toString())) {
+                waitedSeconds = 0;
+                render(field, "Tekan Enter untuk menerjemahkan", false);
+                field.postDelayed(progress, 500);
                 return;
             }
             waitedSeconds++;

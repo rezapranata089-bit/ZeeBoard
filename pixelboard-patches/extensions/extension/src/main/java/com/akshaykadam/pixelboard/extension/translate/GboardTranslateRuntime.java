@@ -41,7 +41,7 @@ public final class GboardTranslateRuntime {
         return thread;
     });
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong(0L);
-    private static final long GEMINI_DELAY_MS = 1200L;
+    private static final long GEMINI_DELAY_MS = 0L;
     private static final ThreadLocal<Boolean> READING_REFERENCE = new ThreadLocal<>();
     private static final ScheduledExecutorService GEMINI_EXECUTOR =
             Executors.newScheduledThreadPool(4);
@@ -80,12 +80,15 @@ public final class GboardTranslateRuntime {
             if (Boolean.TRUE.equals(READING_REFERENCE.get())) {
                 return false;
             }
+            if (GboardGeminiSubmit.isRunning(query) && GboardGeminiTranslate.isActive()) {
+                return true;
+            }
             GboardGeminiTranslate.trace(query, "Hook dipanggil, Gemini tidak aktif");
             if (!query.trim().isEmpty() && GboardGeminiTranslate.isActive()) {
-                GboardGeminiTranslate.trace(query, "Menunggu jeda ketik");
                 long geminiGeneration = ACTIVE_GENERATION.incrementAndGet();
                 cancelInFlightChunk();
-                translateWithGemini(translator, request, query, callback, handles, geminiGeneration);
+                GboardGeminiSubmit.offer(query, () -> translateWithGemini(
+                        translator, request, query, callback, handles, geminiGeneration));
                 return true;
             }
             if (!needsChunking(query)) {
@@ -165,7 +168,7 @@ public final class GboardTranslateRuntime {
                 }
                 String reason = GboardGeminiTranslate.describe(error);
                 GboardGeminiTranslate.lastError = reason;
-                GboardGeminiTranslate.toast("Gemini: " + reason);
+                GboardGeminiSubmit.fail(reason);
                 try {
                     dispatchResult(callback, handles, createErrorResult(handles, STATUS_ERROR), generation);
                 } catch (Throwable ignored) {
@@ -276,9 +279,11 @@ public final class GboardTranslateRuntime {
             }
             try {
                 handles.callbackMethod.invoke(callback, result);
+                GboardGeminiSubmit.done();
             } catch (Throwable error) {
                 Throwable cause = error.getCause() != null ? error.getCause() : error;
                 GboardGeminiTranslate.lastError = "Gagal mengirim hasil ke panel\n" + cause;
+                GboardGeminiSubmit.fail(GboardGeminiTranslate.lastError);
             }
         });
     }
