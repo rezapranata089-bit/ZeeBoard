@@ -103,6 +103,7 @@ public final class GboardCandidateEmojiRuntime {
      * @return The reordered candidates list.
      */
     public static List<?> reorderCandidatesForStrip(Object holderView, List<?> candidates) {
+        GboardCandidateLetterAnimator.schedule(holderView);
         if (candidates == null || candidates.isEmpty()) {
             return candidates;
         }
