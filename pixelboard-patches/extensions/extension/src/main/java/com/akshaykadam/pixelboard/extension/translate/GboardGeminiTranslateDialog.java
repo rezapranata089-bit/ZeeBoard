@@ -23,6 +23,10 @@ import android.widget.Toast;
 
 import java.util.List;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 /** Settings dialog for the Gemini translate backend. */
 public final class GboardGeminiTranslateDialog {
     private static final String[][] PRESETS = {
@@ -62,7 +66,7 @@ public final class GboardGeminiTranslateDialog {
 
         connection.addView(text(context, "API key", 13, colors[4], false));
         EditText apiKey = new EditText(context);
-        apiKey.setHint("Tempel API key Gemini");
+        apiKey.setHint("API key Gemini, pisahkan dengan koma");
         apiKey.setSingleLine(true);
         apiKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         apiKey.setText(prefs.getString(GboardGeminiTranslate.KEY_API, ""));
@@ -96,6 +100,24 @@ public final class GboardGeminiTranslateDialog {
         testResult.setTextIsSelectable(true);
         add(connection, testResult, 6);
 
+        LinearLayout providers = new LinearLayout(context);
+        providers.setOrientation(LinearLayout.VERTICAL);
+        add(panel, providers, 0);
+        try {
+            JSONArray saved = new JSONArray(
+                    prefs.getString(GboardGeminiTranslate.KEY_PROVIDERS, "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                addProvider(providers, saved.getJSONObject(i), colors);
+            }
+        } catch (JSONException ignored) {
+            // Start with an empty list when the saved value cannot be read.
+        }
+        Button addButton = button(context, colors[1], colors[5], colors[5]);
+        addButton.setText("+ Tambah provider");
+        addButton.setOnClickListener(
+                view -> addProvider(providers, new JSONObject(), colors));
+        add(panel, addButton, 12);
+
         LinearLayout styleCard = card(context, panel, colors);
         styleCard.addView(text(context, "Gaya terjemahan", 15, colors[3], true));
 
@@ -127,7 +149,8 @@ public final class GboardGeminiTranslateDialog {
 
         model.setOnClickListener(view -> loadModels(activity, apiKey, model));
         test.setOnClickListener(view -> testApi(activity, apiKey.getText().toString().trim(),
-                (String) model.getTag(), prompt.getText().toString().trim(), test, testResult));
+                (String) model.getTag(), collect(providers),
+                prompt.getText().toString().trim(), test, testResult));
 
         ScrollView scroll = new ScrollView(context);
         scroll.addView(panel);
@@ -139,12 +162,14 @@ public final class GboardGeminiTranslateDialog {
                     prefs.edit()
                             .putBoolean(GboardGeminiTranslate.KEY_ENABLED, enabled.isChecked())
                             .putString(GboardGeminiTranslate.KEY_API, key)
+                            .putString(GboardGeminiTranslate.KEY_PROVIDERS, collect(providers))
                             .putString(GboardGeminiTranslate.KEY_MODEL, selected)
                             .putString(GboardGeminiTranslate.KEY_PROMPT,
                                     prompt.getText().toString().trim())
                             .apply();
-                    if (enabled.isChecked() && (key.isEmpty() || selected.isEmpty())) {
-                        Toast.makeText(activity, "API key dan model wajib diisi",
+                    if (enabled.isChecked() && GboardGeminiTranslate.targets(
+                            key, selected, collect(providers)).isEmpty()) {
+                        Toast.makeText(activity, "Isi minimal satu API lengkap",
                                 Toast.LENGTH_LONG).show();
                     }
                 })
@@ -218,37 +243,84 @@ public final class GboardGeminiTranslateDialog {
         return button;
     }
 
-    private static void testApi(Activity activity, String key, String model, String style,
-            Button test, TextView output) {
-        if (key.isEmpty() || model.isEmpty()) {
-            output.setText("Isi API key dan pilih model dulu.");
+    private static void addProvider(LinearLayout list, JSONObject saved, int[] colors) {
+        Context context = list.getContext();
+        LinearLayout card = card(context, list, colors);
+        card.addView(text(context, "Provider cadangan", 15, colors[3], true));
+        String[] names = {"endpoint", "model", "keys"};
+        String[] hints = {"https://contoh.com/v1", "Nama model", "API key, pisahkan koma"};
+        EditText[] inputs = new EditText[names.length];
+        for (int i = 0; i < names.length; i++) {
+            EditText input = new EditText(context);
+            input.setHint(hints[i]);
+            input.setSingleLine(true);
+            input.setInputType(InputType.TYPE_CLASS_TEXT | (i == 2
+                    ? InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    : InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+            input.setText(saved.optString(names[i]));
+            field(input, colors);
+            add(card, input, 8);
+            inputs[i] = input;
+        }
+        card.setTag(inputs);
+        TextView remove = text(context, "Hapus provider", 13, 0xfff28b82, true);
+        remove.setGravity(Gravity.END);
+        remove.setPadding(0, dp(context, 10), 0, 0);
+        remove.setOnClickListener(view -> list.removeView(card));
+        card.addView(remove);
+    }
+
+    private static String collect(LinearLayout list) {
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            EditText[] inputs = (EditText[]) list.getChildAt(i).getTag();
+            try {
+                result.put(new JSONObject()
+                        .put("endpoint", inputs[0].getText().toString().trim())
+                        .put("model", inputs[1].getText().toString().trim())
+                        .put("keys", inputs[2].getText().toString().trim()));
+            } catch (JSONException ignored) {
+                // Plain strings are always valid JSON values.
+            }
+        }
+        return result.toString();
+    }
+
+    private static void testApi(Activity activity, String keys, String model, String providers,
+            String style, Button test, TextView output) {
+        List<GboardGeminiTranslate.Target> targets =
+                GboardGeminiTranslate.targets(keys, model, providers);
+        if (targets.isEmpty()) {
+            output.setText("Isi minimal satu API lengkap dulu.");
             return;
         }
         test.setEnabled(false);
         test.setText("Menguji…");
-        output.setText("Menghubungi Gemini, mohon tunggu…");
+        output.setText("Menguji " + targets.size() + " API…");
         new Thread(() -> {
-            long start = System.currentTimeMillis();
-            String message;
-            try {
-                String translated = GboardGeminiTranslate.translate(
-                        key, model, style, "Halo, apa kabar?");
-                message = "✅ API berfungsi ("
-                        + (System.currentTimeMillis() - start) + " ms)\nHasil: " + translated;
-            } catch (Exception error) {
-                message = "❌ " + GboardGeminiTranslate.describe(error);
+            StringBuilder report = new StringBuilder();
+            for (GboardGeminiTranslate.Target target : targets) {
+                long start = System.currentTimeMillis();
+                try {
+                    target.translate(style, "Halo, apa kabar?");
+                    report.append("✅ ").append(target.label).append(" (")
+                            .append(System.currentTimeMillis() - start).append(" ms)\n");
+                } catch (Exception error) {
+                    report.append("❌ ").append(target.label).append(": ")
+                            .append(GboardGeminiTranslate.describe(error)).append('\n');
+                }
+                String progress = report.toString();
+                activity.runOnUiThread(() -> output.setText(progress));
             }
-            String finalMessage = message;
             activity.runOnUiThread(() -> {
                 test.setEnabled(true);
                 test.setText("Tes API");
-                output.setText(finalMessage);
             });
         }).start();
     }
 
     private static void loadModels(Activity activity, EditText apiKey, Button model) {
-        String key = apiKey.getText().toString().trim();
+        String key = apiKey.getText().toString().trim().split("[\\s,;]+")[0];
         if (key.isEmpty()) {
             Toast.makeText(activity, "Isi API key dulu", Toast.LENGTH_SHORT).show();
             return;

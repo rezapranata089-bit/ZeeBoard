@@ -167,7 +167,7 @@ public final class GboardTranslateClipboardRuntime {
         private final WeakReference<Object> extension;
         private final WeakReference<EditText> editor;
         private final Method commit;
-        private static final int TIMEOUT_SECONDS = 50;
+        private static final int TIMEOUT_SECONDS = 90;
         private final Runnable progress = this::showProgress;
         private int waitedSeconds;
         private PopupWindow popup;

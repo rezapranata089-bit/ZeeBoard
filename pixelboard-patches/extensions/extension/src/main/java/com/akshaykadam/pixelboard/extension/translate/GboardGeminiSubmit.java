@@ -28,7 +28,7 @@ import android.widget.TextView;
 /** Sends Gemini requests only on Enter and shows progress on the Translate pill. */
 final class GboardGeminiSubmit {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Runnable TIMEOUT = () -> fail("Tidak ada hasil setelah 50 detik.");
+    private static final Runnable TIMEOUT = () -> fail("Tidak ada hasil setelah 90 detik.");
     private static final Runnable HIDE = GboardGeminiSubmit::clearEffects;
 
     private static EditText editor;
@@ -121,7 +121,7 @@ final class GboardGeminiSubmit {
             shine = new Shine();
             showShine();
         }
-        MAIN.postDelayed(TIMEOUT, 50000);
+        MAIN.postDelayed(TIMEOUT, 90000);
         if (text.equals(pendingQuery)) {
             pendingJob.run();
         }
