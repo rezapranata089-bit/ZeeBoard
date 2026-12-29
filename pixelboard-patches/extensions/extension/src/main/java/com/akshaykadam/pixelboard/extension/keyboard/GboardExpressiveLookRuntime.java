@@ -800,9 +800,10 @@ public final class GboardExpressiveLookRuntime {
             if (imeAction != null) {
                 int fill = KeyboardThemeColors.extractKeyFillColor(imeAction, keyboardBg);
                 if (fill != 0) {
-                    int icon = KeyboardThemeColors.ensureContrastingIcon(
-                            fill, KeyboardThemeColors.extractForegroundColor(imeAction));
-                    return rememberKeyboardColors(keyboardBg, fill, icon);
+                    int iconColor = KeyboardThemeColors.extractForegroundColor(imeAction);
+                    int liftedFill = KeyboardThemeColors.deriveSurfaceColor(fill, iconColor, 0.08f);
+                    int icon = KeyboardThemeColors.ensureContrastingIcon(liftedFill, iconColor);
+                    return rememberKeyboardColors(keyboardBg, liftedFill, icon);
                 }
             }
             if (button != null && !(button.getBackground() instanceof SunburstRipple)) {
