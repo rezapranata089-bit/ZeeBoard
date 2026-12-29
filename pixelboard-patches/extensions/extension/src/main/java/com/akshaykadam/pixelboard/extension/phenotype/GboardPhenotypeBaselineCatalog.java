@@ -310,9 +310,9 @@ final class GboardPhenotypeBaselineCatalog {
 
     private static void populateStrings(Map<String, Object> target) {
         target.put("access_points_order",
-                "sticker;gif_search;settings;translate;theme_setting;clipboard;smiley;one_handed;textediting;share;keyboard_resize;floating_keyboard;undo;language_switcher;split;autofill;quality_bug_report;ocr");
+                "clipboard;settings;translate;smiley;sticker;gif_search;theme_setting;one_handed;textediting;share;keyboard_resize;floating_keyboard;undo;language_switcher;split;autofill;quality_bug_report;ocr");
         target.put("access_points_order_for_new_user_on_phone",
-                "clipboard;translate;settings;theme_setting;sticker;gif_search;smiley;one_handed;textediting;share;keyboard_resize;floating_keyboard;undo;language_switcher;split;autofill;quality_bug_report;ocr");
+                "clipboard;settings;translate;smiley;theme_setting;sticker;gif_search;one_handed;textediting;share;keyboard_resize;floating_keyboard;undo;language_switcher;split;autofill;quality_bug_report;ocr");
         target.put("app_completion_commit_completion_whitelist",
                 "com.google.android.apps.maps*,com.google.android.apps.gmm*,com.google.android.googlequicksearchbox*,com.google.android.apps.nexuslauncher*");
         target.put("app_completion_whitelist",
