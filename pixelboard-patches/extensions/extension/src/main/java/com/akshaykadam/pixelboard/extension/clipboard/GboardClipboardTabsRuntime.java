@@ -96,8 +96,11 @@ public final class GboardClipboardTabsRuntime {
                 hide = id < 0L || isPinned(item) != showPinned;
             }
             HIDDEN.put(itemView, hide);
-            applyVisibility(itemView);
-            itemView.post(() -> applyVisibility(itemView));
+            if (itemView.getLayoutParams() != null) {
+                applyVisibility(itemView);
+            } else {
+                itemView.post(() -> applyVisibility(itemView));
+            }
             if (!bindHooked) {
                 bindHooked = true;
                 itemView.post(GboardClipboardTabsRuntime::ensureSegment);
@@ -156,6 +159,9 @@ public final class GboardClipboardTabsRuntime {
                 : null;
         int[] original = ORIGINAL_SIZE.get(view);
         if (Boolean.TRUE.equals(HIDDEN.get(view))) {
+            if (original != null && params.height == 0 && view.getVisibility() == View.INVISIBLE) {
+                return;
+            }
             if (original == null) {
                 ORIGINAL_SIZE.put(view, new int[] {
                         params.height,
