@@ -107,6 +107,7 @@ public final class GboardCandidateEmojiRuntime {
      */
     public static List<?> reorderCandidatesForStrip(Object holderView, List<?> candidates) {
         GboardCandidateLetterAnimator.schedule(holderView);
+        stripGeneration++;
         restoreNoteChip();
         if (candidates == null || candidates.isEmpty()) {
             return candidates;
@@ -472,20 +473,31 @@ public final class GboardCandidateEmojiRuntime {
     }
 
     // The strip binds its views after this hook returns, so decorate them on the next loop.
+    private static int stripGeneration = 0;
+
     private static void scheduleNoteChip(Object holderView, String note) {
         if (holderView instanceof android.view.ViewGroup) {
             android.view.ViewGroup holder = (android.view.ViewGroup) holderView;
-            holder.post(() -> showNoteChip(holder, note));
+            final int generation = stripGeneration;
+            Runnable decorate = () -> {
+                // Skip if the strip has shown something else since this was scheduled.
+                if (generation == stripGeneration) {
+                    showNoteChip(holder, note);
+                }
+            };
+            holder.post(decorate);
+            holder.postDelayed(decorate, 80);
         }
     }
 
     private static void showNoteChip(android.view.ViewGroup holder, String note) {
         restoreNoteChip();
-        TextView label = findNoteLabel(holder, note);
+        TextView label = findCenterLabel(holder, holder, null);
         if (label == null) {
             android.util.Log.w("PixelBoardNote", "Note label not found in strip");
             return;
         }
+        android.util.Log.d("PixelBoardNote", "showing chip over: " + label.getText());
         View slot = label;
         while (slot.getParent() != holder && slot.getParent() instanceof View) {
             slot = (View) slot.getParent();
@@ -517,27 +529,31 @@ public final class GboardCandidateEmojiRuntime {
         slot.setTranslationX(holder.getWidth() / 2f - (slot.getLeft() + slot.getWidth() / 2f));
     }
 
-    private static TextView findNoteLabel(View view, String note) {
-        if (view instanceof TextView) {
-            String text = ((TextView) view).getText().toString();
-            int cut = text.indexOf('\u2026');
-            if (cut < 0) {
-                cut = text.indexOf("...");
-            }
-            if (text.equals(note) || (cut > 0 && note.startsWith(text.substring(0, cut)))) {
-                return (TextView) view;
+    private static TextView findCenterLabel(View holder, View view, TextView best) {
+        if (view.getVisibility() != View.VISIBLE) {
+            return best;
+        }
+        if (view instanceof TextView && ((TextView) view).getText().length() > 0 && view.getWidth() > 0) {
+            if (best == null || distanceFromCenter(holder, view) < distanceFromCenter(holder, best)) {
+                best = (TextView) view;
             }
         }
         if (view instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                TextView found = findNoteLabel(group.getChildAt(i), note);
-                if (found != null) {
-                    return found;
-                }
+                best = findCenterLabel(holder, group.getChildAt(i), best);
             }
         }
-        return null;
+        return best;
+    }
+
+    private static float distanceFromCenter(View holder, View view) {
+        int[] holderPosition = new int[2];
+        int[] viewPosition = new int[2];
+        holder.getLocationOnScreen(holderPosition);
+        view.getLocationOnScreen(viewPosition);
+        return Math.abs(viewPosition[0] + view.getWidth() / 2f
+                - (holderPosition[0] + holder.getWidth() / 2f));
     }
 
     /** Returns true when the tapped candidate is a long note that was committed here. */
