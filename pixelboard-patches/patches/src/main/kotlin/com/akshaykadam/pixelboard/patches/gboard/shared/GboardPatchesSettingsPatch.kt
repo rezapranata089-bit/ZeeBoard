@@ -25,6 +25,7 @@ import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipbo
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipboardHistorySliderPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipboardRecentLimitPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipboardTextLimitPatch
+import com.akshaykadam.pixelboard.patches.gboard.features.dictionary.gboardPersonalDictionaryLimitPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.addPinTips
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipboardRetentionTextPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipboardDefaultRetentionPatch
@@ -60,6 +61,7 @@ internal val gboardPatchesSettingsPatch = resourcePatch(
         gboardClipboardHistorySliderPatch,
         gboardClipboardRecentLimitPatch,
         gboardClipboardTextLimitPatch,
+        gboardPersonalDictionaryLimitPatch,
         gboardClipboardRetentionTextPatch,
         gboardClipboardDefaultRetentionPatch,
         gboardSpellCheckerChipsPatch,
