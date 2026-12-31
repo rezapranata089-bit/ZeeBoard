@@ -2,7 +2,9 @@ package com.akshaykadam.pixelboard.extension.clipboard;
 
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.text.InputType;
 import android.util.Log;
+import android.view.inputmethod.EditorInfo;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerVerbatimAccessPointRuntime;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -26,6 +28,24 @@ public final class GboardClipboardSyncRuntime {
     private static volatile Method syncMethod;
 
     private GboardClipboardSyncRuntime() {
+    }
+
+    /**
+     * Presents the Termux terminal as a plain text field so Gboard keeps its suggestion strip.
+     * Runs before Gboard reads the EditorInfo.
+     */
+    public static void adjustEditorInfo(EditorInfo editor) {
+        if (editor == null || !"com.termux".equals(editor.packageName)) {
+            return;
+        }
+        int type = editor.inputType & InputType.TYPE_MASK_CLASS;
+        int variation = editor.inputType & InputType.TYPE_MASK_VARIATION;
+        // TYPE_NULL is Termux's default; visible password is its enforce-char-based-input mode.
+        if (editor.inputType == InputType.TYPE_NULL
+                || (type == InputType.TYPE_CLASS_TEXT
+                        && variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) {
+            editor.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        }
     }
 
     /**

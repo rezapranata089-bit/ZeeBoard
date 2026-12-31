@@ -23,6 +23,26 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
+private const val LATIN_IME = "Lcom/android/inputmethod/latin/LatinIME;"
+
+private fun BytecodePatchContext.hookEditorInfoAdjustment() {
+    val call = RuntimeCallId.CLIPBOARD_SYNC_RUNTIME_ADJUST_EDITOR_INFO
+    listOf("onStartInput", "onStartInputView").forEach { name ->
+        // Gboard can declare its implementation in an obfuscated superclass.
+        val method = generateSequence(mutableClassDefByOrNull(LATIN_IME)) { clazz ->
+            clazz.superclass?.let { mutableClassDefByOrNull(it) }
+        }.firstNotNullOfOrNull { clazz ->
+            clazz.methods.firstOrNull {
+                it.name == name && it.returnType == "V" &&
+                    it.parameterTypes == listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
+            }
+        } ?: return@forEach
+        val instructions = method.implementation?.instructions ?: return@forEach
+        if (instructions.any { it.isMethodReference(RuntimeAbiCatalog.abi(call).reference) }) return@forEach
+        method.addInstructions(0, RuntimeCallEmitter.invoke(call, "p1 .. p1"))
+    }
+}
+
 private val clipboardOnStartInputViewTargets = listOf(
     GboardMethodTarget(
         "Lfsr;", "fH", listOf("Lphr;", "Landroid/view/inputmethod/EditorInfo;", "Z", "Ljava/util/Map;", "Lojy;"), "Z",
@@ -67,6 +87,7 @@ internal val gboardClipboardSyncPatch = bytecodePatch(
 
     execute {
         installScreenshotClipboardObserver()
+        hookEditorInfoAdjustment()
         val method = clipboardOnStartInputViewTargets.firstNotNullOfOrNull { findMutableMethodOrNull(it) } ?: return@execute
         val implementation = method.implementation ?: return@execute
         val instructions = implementation.instructions

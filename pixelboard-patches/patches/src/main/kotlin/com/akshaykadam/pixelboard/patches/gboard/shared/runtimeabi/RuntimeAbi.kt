@@ -32,6 +32,7 @@ internal enum class RuntimeCallId(internal val encodedAbi: String) {
     CANDIDATE_EMOJI_RUNTIME_HANDLE_LONG_SHORTCUT_SELECTION("Lcom/akshaykadam/pixelboard/extension/emoji/GboardCandidateEmojiRuntime;->handleLongShortcutSelection(Ljava/lang/Object;)Z"),
     EMOJI_SEARCH_RUNTIME_BUNDLED_SEARCH_DATA("Lcom/akshaykadam/pixelboard/extension/emoji/GboardEmojiSearchRuntime;->bundledSearchData(Landroid/content/Context;)Ljava/io/File;"),
     CLIPBOARD_SYNC_RUNTIME_SYNC_ON_START_INPUT_VIEW("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardSyncRuntime;->syncOnStartInputView(Ljava/lang/Object;Ljava/lang/String;)V"),
+    CLIPBOARD_SYNC_RUNTIME_ADJUST_EDITOR_INFO("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardSyncRuntime;->adjustEditorInfo(Landroid/view/inputmethod/EditorInfo;)V"),
     SCREENSHOT_CLIPBOARD_START_WATCHING("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardScreenshotClipboardRuntime;->startWatching(Landroid/content/Context;Landroid/database/ContentObserver;)V"),
     SCREENSHOT_CLIPBOARD_STOP_WATCHING("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardScreenshotClipboardRuntime;->stopWatching(Landroid/database/ContentObserver;)V"),
     SCREENSHOT_CLIPBOARD_SHOULD_IMPORT("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardScreenshotClipboardRuntime;->shouldImport(Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;)Z"),
