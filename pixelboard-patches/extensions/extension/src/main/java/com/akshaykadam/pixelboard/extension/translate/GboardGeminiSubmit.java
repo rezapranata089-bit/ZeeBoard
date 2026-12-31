@@ -37,6 +37,7 @@ final class GboardGeminiSubmit {
     private static String pendingQuery;
     private static Runnable pendingJob;
     private static String submitted;
+    private static String dispatched;
     private static String completed;
     private static boolean running;
     private static Shine shine;
@@ -98,9 +99,15 @@ final class GboardGeminiSubmit {
         pendingQuery = query;
         pendingJob = job;
         GboardGeminiTranslate.trace(query, "Tekan Enter untuk menerjemahkan");
-        if (running && query.equals(submitted)) {
+        if (running && query.trim().equals(submitted.trim())) {
+            dispatched = query;
             job.run();
         }
+    }
+
+    /** True only once the request for this query has really been started. */
+    static boolean isDispatched(String query) {
+        return running && query.equals(dispatched);
     }
 
     static boolean isRunning(String query) {
@@ -127,7 +134,8 @@ final class GboardGeminiSubmit {
             showShine();
         }
         MAIN.postDelayed(TIMEOUT, 90000);
-        if (text.equals(pendingQuery)) {
+        if (pendingQuery != null && text.trim().equals(pendingQuery.trim())) {
+            dispatched = pendingQuery;
             pendingJob.run();
         }
         return true;
@@ -163,6 +171,7 @@ final class GboardGeminiSubmit {
     private static void reset() {
         running = false;
         submitted = null;
+        dispatched = null;
         completed = null;
         MAIN.removeCallbacks(TIMEOUT);
         clearEffects();

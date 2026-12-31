@@ -261,6 +261,10 @@ public final class GboardGeminiTranslate {
                             .put(new JSONObject().put("role", "system")
                                     .put("content", style + OUTPUT_RULE))
                             .put(new JSONObject().put("role", "user").put("content", text)));
+            if (url.contains("api.groq.com") && model.startsWith("qwen/qwen3.8")) {
+                // Translation does not need reasoning, which Groq enables by default.
+                body.put("reasoning_effort", "none");
+            }
             JSONObject response = request(url, key, body.toString());
             String result = response.getJSONArray("choices").getJSONObject(0)
                     .getJSONObject("message").optString("content").trim();

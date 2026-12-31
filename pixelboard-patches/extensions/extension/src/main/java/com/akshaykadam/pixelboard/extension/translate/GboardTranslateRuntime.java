@@ -82,7 +82,7 @@ public final class GboardTranslateRuntime {
             if (Boolean.TRUE.equals(READING_REFERENCE.get())) {
                 return false;
             }
-            if (GboardGeminiSubmit.isRunning(query) && GboardGeminiTranslate.isActive()) {
+            if (GboardGeminiSubmit.isDispatched(query) && GboardGeminiTranslate.isActive()) {
                 return true;
             }
             GboardGeminiTranslate.trace(query, "Hook dipanggil, Gemini tidak aktif");
