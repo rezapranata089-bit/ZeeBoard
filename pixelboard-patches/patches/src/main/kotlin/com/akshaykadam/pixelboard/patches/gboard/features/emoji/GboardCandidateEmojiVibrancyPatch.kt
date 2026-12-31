@@ -90,12 +90,13 @@ internal val gboardCandidateEmojiVibrancyPatch = bytecodePatch(
 
         // Commit long shortcut notes ourselves: the decoder only knows its own copy of the word.
         listOf("s", "t").forEach { name ->
+            val call = RuntimeCallId.CANDIDATE_EMOJI_RUNTIME_HANDLE_LONG_SHORTCUT_SELECTION
             findMutableMethodOrNull(
                 GboardMethodTarget(latinImeCandidateSelectionTarget.ownerDescriptor, name, listOf("Lozp;", "Z"), "V"),
             )?.addInstructions(
                 0,
                 """
-                    invoke-static {p1}, Lcom/akshaykadam/pixelboard/extension/emoji/GboardCandidateEmojiRuntime;->handleLongShortcutSelection(Ljava/lang/Object;)Z
+                    ${RuntimeCallEmitter.invoke(call, "p1")}
                     move-result v0
                     if-eqz v0, :stock_selection
                     return-void
