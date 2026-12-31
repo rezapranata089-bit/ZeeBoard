@@ -42,6 +42,31 @@ public final class GboardClipboardTabsRuntime {
     private GboardClipboardTabsRuntime() {
     }
 
+    /** Gives hidden clips Gboard's cheap section-header view type instead of a full card. */
+    public static int resolveViewType(int position, int viewType) {
+        Object adapter = adapterRef.get();
+        if (!showPinned || adapter == null || itemsFieldName == null) {
+            return viewType;
+        }
+        try {
+            Object rawItems = readField(adapter, itemsFieldName);
+            if (!(rawItems instanceof List)) {
+                return viewType;
+            }
+            List<?> items = (List<?>) rawItems;
+            if (position < 0 || position >= items.size() || items.get(position) == null) {
+                return viewType;
+            }
+            Object item = items.get(position);
+            long id = ((Number) readField(item, idFieldName)).longValue();
+            // 3 is a header holder; Gboard's bind does nothing when it receives a clip.
+            return id >= 0L && !isPinned(item) ? 3 : viewType;
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to resolve clipboard view type", t);
+            return viewType;
+        }
+    }
+
     public static int resolveColumnCount(int columns) {
         return Math.max(columns, 3);
     }

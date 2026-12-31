@@ -43,6 +43,7 @@ internal enum class RuntimeCallId(internal val encodedAbi: String) {
     CLIPBOARD_CLEAR_RUNTIME_ON_DATA_UPDATED("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardClearRuntime;->onClipboardDataUpdated(Ljava/lang/Object;)V"),
     CLIPBOARD_TABS_RUNTIME_ON_ITEM_BOUND("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardTabsRuntime;->onItemBound(Ljava/lang/Object;Ljava/lang/Object;I)V"),
     CLIPBOARD_TABS_RUNTIME_RESOLVE_COLUMN_COUNT("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardTabsRuntime;->resolveColumnCount(I)I"),
+    CLIPBOARD_TABS_RUNTIME_RESOLVE_VIEW_TYPE("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardTabsRuntime;->resolveViewType(II)I"),
     CLIPBOARD_RETENTION_TEXT_RUNTIME_RESOLVE_TEXT("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardRetentionTextRuntime;->resolveText(I)I"),
     CLIPBOARD_RETENTION_TEXT_RUNTIME_APPLY_INTRO_CARD_TEXT("Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardRetentionTextRuntime;->applyIntroCardText(Landroid/view/View;)V"),
     RAMBLER_DICTATION_RUNTIME_FILTER_VOICE_TEXT("Lcom/akshaykadam/pixelboard/extension/rambler/GboardRamblerDictationRuntime;->filterVoiceText(Ljava/lang/Object;Ljava/lang/Object;)V"),
