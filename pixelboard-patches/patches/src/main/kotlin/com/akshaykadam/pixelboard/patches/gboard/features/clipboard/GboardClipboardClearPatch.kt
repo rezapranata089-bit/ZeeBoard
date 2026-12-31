@@ -250,11 +250,14 @@ private fun BytecodePatchContext.hookAdapterItemBound(adapterClass: MutableClass
             abstractBind.parameterTypes.map { it.toString() }
     } ?: return
 
+    val call = RuntimeCallId.CLIPBOARD_TABS_RUNTIME_ON_ITEM_BOUND
+    val implementation = bindMethod.implementation ?: return
+    if (implementation.instructions.any { it.isMethodReference(RuntimeAbiCatalog.abi(call).reference) }) {
+        return
+    }
     bindMethod.addInstructions(
         0,
-        "invoke-static/range {p0 .. p2}, " +
-            "Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardTabsRuntime;" +
-            "->onItemBound(Ljava/lang/Object;Ljava/lang/Object;I)V",
+        RuntimeCallEmitter.invoke(call, "p0 .. p2"),
     )
 }
 
