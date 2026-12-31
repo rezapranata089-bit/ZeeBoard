@@ -8,6 +8,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
@@ -39,6 +40,10 @@ public final class GboardClipboardTabsRuntime {
     private static boolean bindHooked;
 
     private GboardClipboardTabsRuntime() {
+    }
+
+    public static int resolveColumnCount(int columns) {
+        return Math.max(columns, 3);
     }
 
     static void configure(String items, String id, String isPinned, String notifyChanged) {
@@ -213,7 +218,18 @@ public final class GboardClipboardTabsRuntime {
             }
             segment = createSegment(header.getContext(), title);
             ViewGroup parent = (ViewGroup) title.getParent();
-            parent.addView(segment.track, parent.indexOfChild(title) + 1, title.getLayoutParams());
+            ViewGroup.LayoutParams trackParams = title.getLayoutParams();
+            if (parent instanceof FrameLayout) {
+                float density = parent.getResources().getDisplayMetrics().density;
+                FrameLayout.LayoutParams centered = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Math.round(36 * density),
+                        Gravity.CENTER_VERTICAL);
+                centered.setMarginStart(Math.round(8 * density));
+                centered.setMarginEnd(Math.round(8 * density));
+                trackParams = centered;
+            }
+            parent.addView(segment.track, parent.indexOfChild(title) + 1, trackParams);
             SEGMENTS.put(header, segment);
         }
         segment.title.setVisibility(normalMode ? View.GONE : View.VISIBLE);
@@ -225,12 +241,16 @@ public final class GboardClipboardTabsRuntime {
         LinearLayout track = new LinearLayout(context);
         track.setOrientation(LinearLayout.HORIZONTAL);
         track.setGravity(Gravity.CENTER_VERTICAL);
+        int inset = Math.round(3 * context.getResources().getDisplayMetrics().density);
+        track.setPadding(inset, inset, inset, inset);
         Segment segment = new Segment(
                 track, title, createTab(context, "Recent"), createTab(context, "Pinned"));
         segment.recent.setOnClickListener(view -> select(segment, false));
         segment.pinned.setOnClickListener(view -> select(segment, true));
-        track.addView(segment.recent);
-        track.addView(segment.pinned);
+        track.addView(segment.recent,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        track.addView(segment.pinned,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         return segment;
     }
 
@@ -240,10 +260,7 @@ public final class GboardClipboardTabsRuntime {
         tab.setGravity(Gravity.CENTER);
         tab.setSingleLine(true);
         tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        float density = context.getResources().getDisplayMetrics().density;
-        int horizontal = Math.round(14 * density);
-        int vertical = Math.round(6 * density);
-        tab.setPadding(horizontal, vertical, horizontal, vertical);
+        tab.setIncludeFontPadding(false);
         return tab;
     }
 

@@ -121,6 +121,7 @@ internal val gboardClipboardClearBytecodePatch = bytecodePatch(
 
         hookClipboardStaticInit(keyboardClass, configSpec)
         hookAdapterItemBound(adapterClass)
+        hookColumnCount(keyboardClass)
         hookClipboardActivate(activateMethod)
         hookClipboardViewState(setViewStateMethod)
         if (updateSectionHeadersMethod != null && adapterKeyboardField != null) {
@@ -259,6 +260,24 @@ private fun BytecodePatchContext.hookAdapterItemBound(adapterClass: MutableClass
         0,
         RuntimeCallEmitter.invoke(call, "p0 .. p2"),
     )
+}
+
+private fun hookColumnCount(keyboardClass: MutableClass) {
+    val columnMethod = keyboardClass.methods.firstOrNull { method ->
+        method.name == "l" && method.parameterTypes.isEmpty() && method.returnType == "I"
+    } ?: return
+    val instructions = columnMethod.implementation?.instructions ?: return
+    val call = RuntimeCallId.CLIPBOARD_TABS_RUNTIME_RESOLVE_COLUMN_COUNT
+    if (instructions.any { it.isMethodReference(RuntimeAbiCatalog.abi(call).reference) }) {
+        return
+    }
+    val returnIndex = instructions.indices.lastOrNull { instructions[it].opcode == Opcode.RETURN }
+        ?: return
+    val register = (instructions[returnIndex] as? OneRegisterInstruction)?.registerA ?: return
+    if (register > 15) return
+
+    columnMethod.replaceInstruction(returnIndex, RuntimeCallEmitter.invoke(call, "v$register"))
+    columnMethod.addInstructions(returnIndex + 1, "move-result v$register\nreturn v$register")
 }
 
 private fun hookClipboardStaticInit(keyboardClass: MutableClass, configSpec: String) {

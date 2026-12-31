@@ -289,11 +289,29 @@ public final class GboardClipboardClearRuntime {
             ViewTreeObserver.OnPreDrawListener listener = () -> {
                 if (headerView.isAttachedToWindow()) {
                     applyExpressiveHeaderShapes(headerView, holder);
+                    syncClipboardSwitch(headerView, holder);
                 }
                 return true;
             };
             PRE_DRAW_BY_HEADER.put(headerView, listener);
             headerView.getViewTreeObserver().addOnPreDrawListener(listener);
+        }
+    }
+
+    /** Hides the on/off switch in normal mode; the same key is reused by batch edit mode. */
+    private static void syncClipboardSwitch(View headerView, HeaderHolder holder) {
+        View key = findViewByName(headerView, "key_pos_clipboard_batch_pin");
+        if (key == null) {
+            return;
+        }
+        if (holder.inNormalMode) {
+            if (key.getVisibility() == View.VISIBLE) {
+                key.setVisibility(View.GONE);
+                holder.switchHidden = true;
+            }
+        } else if (holder.switchHidden) {
+            key.setVisibility(View.VISIBLE);
+            holder.switchHidden = false;
         }
     }
 
@@ -1034,6 +1052,7 @@ public final class GboardClipboardClearRuntime {
         float activeAlpha = 1.0f;
         int resolvedIconColor;
         int resolvedSurfaceBg;
+        boolean switchHidden;
 
         HeaderHolder(
                 ViewGroup container,
