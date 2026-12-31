@@ -8,7 +8,9 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.animation.PathInterpolator;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -108,7 +110,11 @@ final class GboardClipboardDragRuntime {
         private boolean armed;
         private boolean dragging;
         private boolean swallow;
-        private View target;
+        /** Card places at drag start, in reading order; transforms never change them. */
+        private final List<View> cards = new ArrayList<>();
+        private final List<Rect> slots = new ArrayList<>();
+        private int origin = -1;
+        private int hover = -1;
         private Runnable arm;
 
         @Override
@@ -176,10 +182,11 @@ final class GboardClipboardDragRuntime {
                 dragging = true;
                 view.setPressed(false);
                 view.setAlpha(0.96f);
+                captureSlots(view);
             }
             view.setTranslationX(dx);
             view.setTranslationY(dy);
-            highlight(findTarget(view, Math.round(x), Math.round(y)));
+            preview(view, Math.round(x), Math.round(y));
             return true;
         }
 
@@ -201,54 +208,82 @@ final class GboardClipboardDragRuntime {
             }
             dragging = false;
             Object dragged = ITEMS.get(view);
-            View destinationView = target;
-            Object destination = drop && destinationView != null
-                    ? ITEMS.get(destinationView)
+            Object destination = drop && hover >= 0 && hover != origin
+                    ? ITEMS.get(cards.get(hover))
                     : null;
-            highlight(null);
             if (dragged != null && destination != null && view.getParent() instanceof ViewGroup) {
                 reorder((ViewGroup) view.getParent(), view, dragged, destination);
             } else {
+                for (View card : cards) {
+                    settle(card);
+                }
                 settle(view);
             }
+            cards.clear();
+            slots.clear();
             return true;
         }
 
-        private void highlight(View next) {
-            if (target == next) {
+        private void captureSlots(View dragged) {
+            cards.clear();
+            slots.clear();
+            origin = -1;
+            hover = -1;
+            if (!(dragged.getParent() instanceof ViewGroup)) {
                 return;
             }
-            if (target != null) {
-                target.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(LIFT_MS).start();
-            }
-            target = next;
-            if (next != null) {
-                next.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                next.animate().scaleX(0.92f).scaleY(0.92f).alpha(0.6f).setDuration(LIFT_MS).start();
-            }
-        }
-
-        private static View findTarget(View dragged, int x, int y) {
-            if (!(dragged.getParent() instanceof ViewGroup)) {
-                return null;
-            }
             ViewGroup parent = (ViewGroup) dragged.getParent();
-            Rect bounds = new Rect();
             for (int i = 0; i < parent.getChildCount(); i++) {
                 View child = parent.getChildAt(i);
-                if (child == dragged || child.getVisibility() != View.VISIBLE
-                        || !ITEMS.containsKey(child)) {
-                    continue;
-                }
-                int[] location = new int[2];
-                child.getLocationOnScreen(location);
-                bounds.set(location[0], location[1],
-                        location[0] + child.getWidth(), location[1] + child.getHeight());
-                if (bounds.contains(x, y)) {
-                    return child;
+                if (child.getVisibility() == View.VISIBLE && ITEMS.containsKey(child)) {
+                    cards.add(child);
                 }
             }
-            return null;
+            cards.sort((a, b) -> a.getTop() != b.getTop()
+                    ? Integer.compare(a.getTop(), b.getTop())
+                    : Integer.compare(a.getLeft(), b.getLeft()));
+            for (View card : cards) {
+                slots.add(new Rect(card.getLeft(), card.getTop(), card.getRight(), card.getBottom()));
+            }
+            origin = cards.indexOf(dragged);
+            hover = origin;
+        }
+
+        /** Slides the other cards so the slot under the finger is left empty. */
+        private void preview(View dragged, int x, int y) {
+            if (origin < 0 || !(dragged.getParent() instanceof ViewGroup)) {
+                return;
+            }
+            int[] location = new int[2];
+            ((View) dragged.getParent()).getLocationOnScreen(location);
+            int next = hover;
+            for (int i = 0; i < slots.size(); i++) {
+                if (slots.get(i).contains(x - location[0], y - location[1])) {
+                    next = i;
+                    break;
+                }
+            }
+            if (next == hover) {
+                return;
+            }
+            hover = next;
+            dragged.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            List<View> order = new ArrayList<>(cards);
+            order.remove(origin);
+            order.add(hover, dragged);
+            for (int i = 0; i < order.size(); i++) {
+                View card = order.get(i);
+                if (card == dragged) {
+                    continue;
+                }
+                Rect own = slots.get(cards.indexOf(card));
+                card.animate()
+                        .translationX(slots.get(i).left - own.left)
+                        .translationY(slots.get(i).top - own.top)
+                        .setDuration(SETTLE_MS)
+                        .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f))
+                        .start();
+            }
         }
     }
 }
