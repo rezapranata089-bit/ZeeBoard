@@ -167,6 +167,21 @@ public final class GboardClipboardTabsRuntime {
         }
     }
 
+    /** Gboard offsets the popup by column; middle columns would push its buttons off screen. */
+    public static void alignPopupColumn(Object popup) {
+        try {
+            Field countField = popup.getClass().getField("d");
+            Field columnField = popup.getClass().getField("e");
+            int count = countField.getInt(popup);
+            int column = columnField.getInt(popup);
+            if (count > 2 && column > 0 && column < count - 1) {
+                columnField.setInt(popup, 0);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to align clipboard popup", t);
+        }
+    }
+
     public static int resolveColumnCount(int columns) {
         return Math.max(columns, 3);
     }

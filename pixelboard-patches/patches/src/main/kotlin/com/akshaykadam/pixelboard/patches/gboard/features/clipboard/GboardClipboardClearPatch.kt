@@ -123,6 +123,7 @@ internal val gboardClipboardClearBytecodePatch = bytecodePatch(
         hookAdapterItemBound(adapterClass)
         hookColumnCount(keyboardClass)
         hookAdapterViewType(adapterClass)
+        hookPopupColumn(keyboardClass)
         hookClipboardActivate(activateMethod)
         hookClipboardViewState(setViewStateMethod)
         if (updateSectionHeadersMethod != null && adapterKeyboardField != null) {
@@ -261,6 +262,22 @@ private fun BytecodePatchContext.hookAdapterItemBound(adapterClass: MutableClass
         0,
         RuntimeCallEmitter.invoke(call, "p0 .. p2"),
     )
+}
+
+private fun BytecodePatchContext.hookPopupColumn(keyboardClass: MutableClass) {
+    val popupType = keyboardClass.fields.firstOrNull { it.name == "d" }?.type ?: return
+    val popupClass = mutableClassDefByOrNull(popupType) ?: return
+    val contentMethod = popupClass.methods.firstOrNull { method ->
+        method.name == "b" &&
+            method.parameterTypes.map { it.toString() } == listOf("Landroid/view/View;") &&
+            method.returnType == "Landroid/view/View;"
+    } ?: return
+    val implementation = contentMethod.implementation ?: return
+    val call = RuntimeCallId.CLIPBOARD_TABS_RUNTIME_ALIGN_POPUP_COLUMN
+    if (implementation.instructions.any { it.isMethodReference(RuntimeAbiCatalog.abi(call).reference) }) {
+        return
+    }
+    contentMethod.addInstructions(0, RuntimeCallEmitter.invoke(call, "p0 .. p0"))
 }
 
 private fun hookAdapterViewType(adapterClass: MutableClass) {
