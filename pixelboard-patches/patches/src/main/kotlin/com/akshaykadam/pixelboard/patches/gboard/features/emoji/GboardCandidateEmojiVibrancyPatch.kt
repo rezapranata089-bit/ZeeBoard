@@ -88,6 +88,23 @@ internal val gboardCandidateEmojiVibrancyPatch = bytecodePatch(
             }
         }
 
+        // Commit long shortcut notes ourselves: the decoder only knows its own copy of the word.
+        listOf("s", "t").forEach { name ->
+            findMutableMethodOrNull(
+                GboardMethodTarget(latinImeCandidateSelectionTarget.ownerDescriptor, name, listOf("Lozp;", "Z"), "V"),
+            )?.addInstructions(
+                0,
+                """
+                    invoke-static {p1}, Lcom/akshaykadam/pixelboard/extension/emoji/GboardCandidateEmojiRuntime;->handleLongShortcutSelection(Ljava/lang/Object;)Z
+                    move-result v0
+                    if-eqz v0, :stock_selection
+                    return-void
+                    :stock_selection
+                    nop
+                """.trimIndent(),
+            )
+        }
+
         // Learn from Gboard's selection callback so its suggestion views keep their touch handlers.
         val candidateTargets = listOf(
             GboardMethodTarget(latinImeCandidateSelectionTarget.ownerDescriptor, "t", listOf("Lozp;", "Z"), "V"),

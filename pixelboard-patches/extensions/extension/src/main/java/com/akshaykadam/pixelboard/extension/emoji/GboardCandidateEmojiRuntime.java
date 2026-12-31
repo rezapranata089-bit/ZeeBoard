@@ -434,52 +434,61 @@ public final class GboardCandidateEmojiRuntime {
         return null;
     }
 
-    // Gboard commits its own copy of the word, so swap it for the note afterwards.
-    private static void commitPendingNote(Context context, Object candidate) {
-        final String note = pendingNote;
-        final String original = pendingOriginal;
-        final String typed = pendingTyped;
-        CharSequence selected = getCandidateText(candidate);
-        if (note == null || selected == null || !note.contentEquals(selected)) {
-            return;
+    private static android.inputmethodservice.InputMethodService findRunningImeService() {
+        try {
+            Class<?> threadClass = Class.forName("android.app.ActivityThread");
+            Object thread = threadClass.getMethod("currentActivityThread").invoke(null);
+            Field servicesField = threadClass.getDeclaredField("mServices");
+            servicesField.setAccessible(true);
+            for (Object service : ((Map<?, ?>) servicesField.get(thread)).values()) {
+                if (service instanceof android.inputmethodservice.InputMethodService) {
+                    return (android.inputmethodservice.InputMethodService) service;
+                }
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("PixelBoardNote", "IME service lookup failed", error);
         }
-        final android.inputmethodservice.InputMethodService service =
-                imeService != null ? imeService : findImeService(context);
-        if (service == null) {
-            android.util.Log.w("PixelBoardNote", "InputMethodService not found");
-            return;
-        }
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+        return null;
+    }
+
+    /** Returns true when the tapped candidate is a long note that was committed here. */
+    public static boolean handleLongShortcutSelection(Object candidate) {
+        try {
+            String note = pendingNote;
+            String typed = pendingTyped;
+            CharSequence selected = getCandidateText(candidate);
+            android.util.Log.d("PixelBoardNote", "selection received, pending=" + (note != null));
+            if (note == null || typed == null || selected == null || !note.contentEquals(selected)) {
+                return false;
+            }
+            android.inputmethodservice.InputMethodService service =
+                    imeService != null ? imeService : findRunningImeService();
+            if (service == null) {
+                android.util.Log.w("PixelBoardNote", "InputMethodService not found");
+                return false;
+            }
             android.view.inputmethod.InputConnection connection = service.getCurrentInputConnection();
             if (connection == null) {
-                return;
+                return false;
             }
             connection.beginBatchEdit();
             connection.finishComposingText();
-            CharSequence before = connection.getTextBeforeCursor(128, 0);
-            String text = before == null ? "" : before.toString();
-            android.util.Log.d("PixelBoardNote", "replacing, original=" + original);
-            if (!text.endsWith(note)) {
-                int space = text.endsWith(" ") ? 1 : 0;
-                String core = text.substring(0, text.length() - space).toLowerCase();
-                for (String word : new String[] {original, typed}) {
-                    if (word != null && core.endsWith(word.toLowerCase())) {
-                        connection.deleteSurroundingText(word.length() + space, 0);
-                        break;
-                    }
-                }
-                connection.commitText(note, 1);
+            CharSequence before = connection.getTextBeforeCursor(typed.length(), 0);
+            if (before != null && before.toString().equalsIgnoreCase(typed)) {
+                connection.deleteSurroundingText(typed.length(), 0);
             }
+            connection.commitText(note, 1);
             connection.endBatchEdit();
-        }, 50);
+            return true;
+        } catch (Throwable error) {
+            android.util.Log.w("PixelBoardNote", "Failed to commit note", error);
+            return false;
+        }
     }
 
     /** Records a verbatim word after Gboard handles an explicit candidate selection. */
     public static void onCandidateSelected(Context context, Object candidate, boolean commit) {
-        android.util.Log.d("PixelBoardNote", "candidate selected, commit=" + commit);
-        if (candidate != null) {
-            commitPendingNote(context, candidate);
-        }
+
         if (!commit || candidate == null) {
             return;
         }
