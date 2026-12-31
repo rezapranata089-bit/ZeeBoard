@@ -123,16 +123,27 @@ final class GboardClipboardDragRuntime {
                     swallow = false;
                     // Claim the gesture up front so Gboard's swipe-to-delete cannot start.
                     allowParent(view, false);
-                    arm = () -> armed = true;
+                    view.setPressed(true);
+                    arm = () -> {
+                        armed = true;
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        view.animate()
+                                .translationZ(24f)
+                                .scaleX(LIFT_SCALE)
+                                .scaleY(LIFT_SCALE)
+                                .setDuration(LIFT_MS)
+                                .start();
+                    };
                     view.postDelayed(arm, ViewConfiguration.getLongPressTimeout());
-                    return false;
+                    // Consuming DOWN keeps Gboard's long-press popup from opening mid-gesture.
+                    return true;
                 case MotionEvent.ACTION_MOVE:
                     return move(view, event.getRawX(), event.getRawY());
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     return finish(view, event.getActionMasked() == MotionEvent.ACTION_UP);
                 default:
-                    return dragging || swallow;
+                    return true;
             }
         }
 
@@ -151,30 +162,20 @@ final class GboardClipboardDragRuntime {
             if (!dragging) {
                 int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
                 if (Math.hypot(dx, dy) <= slop) {
-                    return false;
+                    return true;
                 }
                 if (!armed) {
                     view.removeCallbacks(arm);
-                    view.cancelLongPress();
                     view.setPressed(false);
+                    swallow = true;
                     if (Math.abs(dy) > Math.abs(dx)) {
                         allowParent(view, true);
-                        return false;
                     }
-                    swallow = true;
                     return true;
                 }
                 dragging = true;
                 view.setPressed(false);
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                GboardClipboardTabsRuntime.dismissPopup();
-                view.animate()
-                        .translationZ(24f)
-                        .scaleX(LIFT_SCALE)
-                        .scaleY(LIFT_SCALE)
-                        .alpha(0.96f)
-                        .setDuration(LIFT_MS)
-                        .start();
+                view.setAlpha(0.96f);
             }
             view.setTranslationX(dx);
             view.setTranslationY(dy);
@@ -184,11 +185,19 @@ final class GboardClipboardDragRuntime {
 
         private boolean finish(View view, boolean drop) {
             view.removeCallbacks(arm);
+            view.setPressed(false);
+            boolean held = armed;
             armed = false;
             if (!dragging) {
-                boolean consumed = swallow;
+                boolean tapped = drop && !swallow;
                 swallow = false;
-                return consumed;
+                settle(view);
+                if (tapped && held) {
+                    view.performLongClick();
+                } else if (tapped) {
+                    view.performClick();
+                }
+                return true;
             }
             dragging = false;
             Object dragged = ITEMS.get(view);
