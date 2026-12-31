@@ -167,7 +167,7 @@ public final class GboardTranslateRuntime {
                 }
                 GboardGeminiTranslate.trace(query, "Menunggu jawaban AI");
                 String translated = GboardGeminiTranslate.translate(
-                        draft.toString(), () -> generation != ACTIVE_GENERATION.get());
+                        query, draft.toString(), () -> generation != ACTIVE_GENERATION.get());
                 GboardGeminiTranslate.trace(query, "Hasil diterima, dikirim ke panel");
                 Object result = handles.resultConstructor.newInstance(STATUS_SUCCESS);
                 handles.resultStatusField.setInt(result, STATUS_SUCCESS);
