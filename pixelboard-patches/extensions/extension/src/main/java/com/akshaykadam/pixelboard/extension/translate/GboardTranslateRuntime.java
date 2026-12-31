@@ -43,6 +43,8 @@ public final class GboardTranslateRuntime {
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong(0L);
     private static final long GEMINI_DELAY_MS = 0L;
     private static final ThreadLocal<Boolean> READING_REFERENCE = new ThreadLocal<>();
+    private static final ConcurrentHashMap<String, Object> REFERENCE_CACHE =
+            new ConcurrentHashMap<>();
     private static final ScheduledExecutorService GEMINI_EXECUTOR =
             Executors.newScheduledThreadPool(4);
     private static final ConcurrentHashMap<String, ResolvedHandles> HANDLE_CACHE =
@@ -137,6 +139,33 @@ public final class GboardTranslateRuntime {
         return reference;
     }
 
+    // The reference only tells the AI the target language, so reuse it per request settings.
+    private static Object cachedReference(
+            Object translator,
+            Object request,
+            String query,
+            ResolvedHandles handles) throws Exception {
+        StringBuilder key = new StringBuilder(translator.getClass().getName());
+        for (Field field : handles.requestFields) {
+            if (!field.equals(handles.reqQueryField)) {
+                key.append('|').append(field.get(request));
+            }
+        }
+        Object cached = REFERENCE_CACHE.get(key.toString());
+        if (cached != null) {
+            return cached;
+        }
+        Object reference = referenceResult(translator, request, query, handles);
+        // Very short samples do not identify a language reliably.
+        if (String.valueOf(handles.resultTextField.get(reference)).length() >= 20) {
+            if (REFERENCE_CACHE.size() >= 16) {
+                REFERENCE_CACHE.clear();
+            }
+            REFERENCE_CACHE.put(key.toString(), reference);
+        }
+        return reference;
+    }
+
     private static void translateWithGemini(
             Object translator,
             Object request,
@@ -152,10 +181,11 @@ public final class GboardTranslateRuntime {
             }
             try {
                 GboardGeminiTranslate.trace(query, "Mengambil acuan bahasa dari Google Translate");
-                Object reference = referenceResult(translator, request, query, handles);
+                Object reference = cachedReference(translator, request, query, handles);
                 GboardGeminiTranslate.trace(query, "Menunggu jawaban AI");
                 String translated = GboardGeminiTranslate.translate(
-                        query, String.valueOf(handles.resultTextField.get(reference)));
+                        query, String.valueOf(handles.resultTextField.get(reference)),
+                        () -> generation != ACTIVE_GENERATION.get());
                 GboardGeminiTranslate.trace(query, "Hasil diterima, dikirim ke panel");
                 Object result = handles.resultConstructor.newInstance(STATUS_SUCCESS);
                 handles.resultStatusField.setInt(result, STATUS_SUCCESS);
