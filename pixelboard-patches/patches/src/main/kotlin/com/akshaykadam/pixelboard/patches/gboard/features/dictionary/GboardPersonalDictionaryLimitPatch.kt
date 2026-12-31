@@ -13,29 +13,26 @@ internal val gboardPersonalDictionaryLimitPatch = resourcePatch(
 
     execute {
         val logger = Logger.getLogger("PersonalDictionaryLimit")
-        val limitedLayouts = get("res").walkTopDown()
+        // Resource names are obfuscated, so match the add-word dialog by its structure:
+        // two length-limited fields chained with actionNext and actionDone.
+        val dictionaryLayouts = get("res").walkTopDown()
             .filter { it.isFile && it.extension == "xml" }
             .filter { it.parentFile?.name?.startsWith("layout") == true }
-            .filter { maxLengthAttribute.containsMatchIn(it.readText()) }
+            .filter { file ->
+                val content = file.readText()
+                maxLengthAttribute.findAll(content).count() == 2 &&
+                    content.contains("actionNext") &&
+                    content.contains("actionDone")
+            }
             .toList()
 
-        val dictionaryLayouts = limitedLayouts.filter { file ->
-            val content = file.readText()
-            file.name.contains("dictionary", ignoreCase = true) ||
-                content.contains("dictionary", ignoreCase = true) ||
-                content.contains("shortcut", ignoreCase = true)
+        check(dictionaryLayouts.isNotEmpty()) {
+            "Personal dictionary add-word layout not found"
         }
 
         dictionaryLayouts.forEach { file ->
             file.writeText(file.readText().replace(maxLengthAttribute, ""))
             logger.info("Removed maxLength from ${file.parentFile?.name}/${file.name}")
-        }
-
-        if (dictionaryLayouts.isEmpty()) {
-            logger.warning(
-                "No dictionary layout matched. Layouts with maxLength: " +
-                    limitedLayouts.joinToString { "${it.parentFile?.name}/${it.name}" },
-            )
         }
     }
 }
