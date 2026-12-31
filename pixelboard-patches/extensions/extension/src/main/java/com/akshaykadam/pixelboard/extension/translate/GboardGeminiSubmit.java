@@ -41,6 +41,11 @@ final class GboardGeminiSubmit {
     private static boolean running;
     private static Shine shine;
     private static PopupWindow bubble;
+    // Overlay drawables scroll with the text, so follow the scroll position before each frame.
+    private static final android.view.ViewTreeObserver.OnPreDrawListener PIN_SHINE = () -> {
+        pinShine();
+        return true;
+    };
 
     static void attach(EditText field, boolean hasPreview) {
         preview = hasPreview;
@@ -168,6 +173,7 @@ final class GboardGeminiSubmit {
         if (shine != null) {
             shine.animator.cancel();
             if (editor != null) {
+                editor.getViewTreeObserver().removeOnPreDrawListener(PIN_SHINE);
                 editor.getOverlay().remove(shine);
             }
             shine = null;
@@ -179,11 +185,19 @@ final class GboardGeminiSubmit {
     }
 
     private static void showShine() {
+        pinShine();
+        editor.getOverlay().add(shine);
+        editor.getViewTreeObserver().addOnPreDrawListener(PIN_SHINE);
+        shine.animator.start();
+    }
+
+    private static void pinShine() {
+        if (editor == null || shine == null) {
+            return;
+        }
         int x = editor.getScrollX();
         int y = editor.getScrollY();
         shine.setBounds(x, y, x + editor.getWidth(), y + editor.getHeight());
-        editor.getOverlay().add(shine);
-        shine.animator.start();
     }
 
     private static void showBubble(String reason) {
