@@ -454,10 +454,10 @@ public final class GboardCandidateEmojiRuntime {
         return null;
     }
 
-    private static final int CHIP_PREVIEW_LENGTH = 14;
     private static final Map<View, Integer> HIDDEN_SLOTS = new HashMap<>();
     private static View chipSlot = null;
-    private static android.graphics.drawable.Drawable chipSlotBackground = null;
+    private static View chipHolder = null;
+    private static android.graphics.drawable.Drawable chipDrawable = null;
 
     private static void restoreNoteChip() {
         for (Map.Entry<View, Integer> entry : HIDDEN_SLOTS.entrySet()) {
@@ -466,9 +466,14 @@ public final class GboardCandidateEmojiRuntime {
         HIDDEN_SLOTS.clear();
         if (chipSlot != null) {
             chipSlot.setTranslationX(0f);
-            chipSlot.setBackground(chipSlotBackground);
+            chipSlot.setScaleX(1f);
+            chipSlot.setAlpha(1f);
             chipSlot = null;
-            chipSlotBackground = null;
+        }
+        if (chipHolder != null) {
+            chipHolder.getOverlay().remove(chipDrawable);
+            chipHolder = null;
+            chipDrawable = null;
         }
     }
 
@@ -510,23 +515,66 @@ public final class GboardCandidateEmojiRuntime {
             }
         }
 
-        float density = holder.getResources().getDisplayMetrics().density;
-        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-        pill.setCornerRadius(100 * density);
-        pill.setColor((label.getCurrentTextColor() & 0x00FFFFFF) | 0x26000000);
-        int inset = Math.round(4 * density);
-        chipSlot = slot;
-        chipSlotBackground = slot.getBackground();
-        slot.setBackground(new android.graphics.drawable.InsetDrawable(pill, 0, inset, 0, inset));
-
-        String preview = note.replace('\n', ' ').trim();
-        if (preview.length() > CHIP_PREVIEW_LENGTH) {
-            preview = preview.substring(0, CHIP_PREVIEW_LENGTH).trim() + "\u2026";
+        if (slot.getWidth() <= 0) {
+            return;
         }
-        label.setText("\uD83D\uDCCB " + preview);
 
-        // Center the chip even when the strip did not place the note in the middle slot.
+        float density = holder.getResources().getDisplayMetrics().density;
+        TextPaint textPaint = new TextPaint(label.getPaint());
+        textPaint.setColor(label.getCurrentTextColor());
+        textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+
+        float padding = 16 * density;
+        float maxWidth = holder.getWidth() * 0.6f;
+        String preview = android.text.TextUtils.ellipsize(
+                note.replace('\n', ' ').trim(),
+                textPaint,
+                maxWidth - padding * 2,
+                android.text.TextUtils.TruncateAt.END).toString();
+        float width = Math.min(maxWidth, textPaint.measureText(preview) + padding * 2);
+        float height = Math.min(holder.getHeight(), 34 * density);
+
+        // Drawn on the holder so the slot's own backgrounds cannot clip or cover the pill.
+        chipDrawable = createNoteChipDrawable(preview, textPaint, height);
+        int left = Math.round((holder.getWidth() - width) / 2f);
+        int top = Math.round((holder.getHeight() - height) / 2f);
+        chipDrawable.setBounds(left, top, Math.round(left + width), Math.round(top + height));
+        chipHolder = holder;
+        holder.getOverlay().add(chipDrawable);
+
+        // The slot stays invisible but tappable, centered and stretched under the pill.
+        chipSlot = slot;
+        slot.setAlpha(0f);
+        slot.setScaleX(Math.max(1f, width / slot.getWidth()));
         slot.setTranslationX(holder.getWidth() / 2f - (slot.getLeft() + slot.getWidth() / 2f));
+    }
+
+    private static android.graphics.drawable.Drawable createNoteChipDrawable(
+            String text, TextPaint textPaint, float height) {
+        android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        fill.setColor((textPaint.getColor() & 0x00FFFFFF) | 0x1F000000);
+        return new android.graphics.drawable.Drawable() {
+            @Override
+            public void draw(android.graphics.Canvas canvas) {
+                android.graphics.RectF rect = new android.graphics.RectF(getBounds());
+                canvas.drawRoundRect(rect, height / 2f, height / 2f, fill);
+                float baseline = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f;
+                canvas.drawText(text, rect.centerX(), baseline, textPaint);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+            }
+
+            @Override
+            public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            }
+
+            @Override
+            public int getOpacity() {
+                return android.graphics.PixelFormat.TRANSLUCENT;
+            }
+        };
     }
 
     private static TextView findCenterLabel(View holder, View view, TextView best) {
