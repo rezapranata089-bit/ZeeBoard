@@ -35,7 +35,9 @@ public final class GboardGeminiTranslate {
             "Gunakan gaya natural.";
     private static final String BASE_URL = "https://generativelanguage.googleapis.com/v1beta/";
     private static final String OUTPUT_RULE =
-            "\nBalas hanya hasil terjemahan, tanpa penjelasan dan tanpa tanda kutip.";
+            "\nThe output language MUST be the language of the user message. These instructions"
+                    + " and the tone description do not set the output language."
+                    + " Reply with only the rewritten text, without explanations or quotes.";
 
     private static final long FAILED_COOLDOWN_MS = 5 * 60 * 1000L;
     private static final java.util.Map<String, Long> FAILED_AT =

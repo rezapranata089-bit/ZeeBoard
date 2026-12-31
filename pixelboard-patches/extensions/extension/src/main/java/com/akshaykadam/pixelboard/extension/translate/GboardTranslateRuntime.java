@@ -161,6 +161,10 @@ public final class GboardTranslateRuntime {
                     draft.append(handles.resultTextField.get(reference))
                             .append(chunk.trailingSeparator);
                 }
+                if (draft.toString().trim().equalsIgnoreCase(query.trim())) {
+                    GboardGeminiTranslate.toast(
+                            "Draf Google Translate sama dengan teks asli. Cek bahasa tujuan.");
+                }
                 GboardGeminiTranslate.trace(query, "Menunggu jawaban AI");
                 String translated = GboardGeminiTranslate.translate(
                         draft.toString(), () -> generation != ACTIVE_GENERATION.get());
