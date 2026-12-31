@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -111,6 +113,7 @@ public final class GboardCandidateEmojiRuntime {
 
         try {
             protectDictionaryCandidates(holderView, candidates);
+            injectLongShortcut(holderView, candidates);
 
             if (candidates.size() < 2) {
                 return candidates;
@@ -217,6 +220,60 @@ public final class GboardCandidateEmojiRuntime {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    // Gboard's suggestion engine drops very long words, so long shortcut entries are added here.
+    private static final int ENGINE_WORD_LIMIT = 48;
+    private static final Map<String, String> LONG_SHORTCUTS = new HashMap<>();
+    private static long shortcutsStamp = -1L;
+
+    private static void injectLongShortcut(Object holderView, List<?> candidates) {
+        Context context = resolveViewContext(holderView);
+        if (context == null || candidates.size() < 2) {
+            return;
+        }
+        CharSequence typed = getCandidateText(candidates.get(0));
+        if (typed == null) {
+            return;
+        }
+        String note = findLongShortcut(context, typed.toString().trim().toLowerCase());
+        if (note == null) {
+            return;
+        }
+        Object target = candidates.get(1);
+        try {
+            if (getCandidateText(target) != null) {
+                candidateTextField.set(target, note);
+                setCandidateAutoCorrection(target, false);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static synchronized String findLongShortcut(Context context, String shortcut) {
+        File dbFile = context.getDatabasePath("PersonalDictionary.db");
+        if (dbFile == null || !dbFile.exists()) {
+            return null;
+        }
+        long stamp = dbFile.lastModified() + new File(dbFile.getPath() + "-wal").lastModified();
+        if (stamp != shortcutsStamp) {
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                    dbFile.getPath(), null,
+                    SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS);
+                    Cursor cursor = db.rawQuery("SELECT shortcut, word FROM entry", null)) {
+                LONG_SHORTCUTS.clear();
+                while (cursor.moveToNext()) {
+                    String key = cursor.getString(0);
+                    String word = cursor.getString(1);
+                    if (key != null && word != null && word.length() > ENGINE_WORD_LIMIT) {
+                        LONG_SHORTCUTS.put(key.trim().toLowerCase(), word);
+                    }
+                }
+                shortcutsStamp = stamp;
+            } catch (Throwable ignored) {
+            }
+        }
+        return LONG_SHORTCUTS.get(shortcut);
     }
 
     static Context resolveViewContext(Object holderView) {
