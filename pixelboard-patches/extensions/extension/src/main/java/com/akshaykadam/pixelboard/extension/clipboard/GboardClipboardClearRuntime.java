@@ -77,6 +77,7 @@ public final class GboardClipboardClearRuntime {
             return;
         }
         config = new Config(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
+        GboardClipboardTabsRuntime.configure(parts[1], parts[2], parts[3], parts[5]);
     }
 
     public static void onClipboardActivated(Object clipboardKeyboard, View headerView) {
@@ -92,6 +93,11 @@ public final class GboardClipboardClearRuntime {
                 return;
             }
             holder.keyboardRef = new WeakReference<>(clipboardKeyboard);
+            Config cfg = config;
+            if (cfg != null) {
+                GboardClipboardTabsRuntime.attach(headerView,
+                        getField(clipboardKeyboard.getClass(), cfg.adapterField).get(clipboardKeyboard));
+            }
             ensurePreDrawHook(holder, headerView);
             syncTheme(holder, headerView);
             refreshButtonsState(clipboardKeyboard, holder, true);
@@ -122,6 +128,7 @@ public final class GboardClipboardClearRuntime {
             }
             boolean normalMode = (state == 0 || state == 5);
             holder.inNormalMode = normalMode;
+            GboardClipboardTabsRuntime.setNormalMode(normalMode);
             refreshButtonsState(clipboardKeyboard, holder, normalMode);
         } catch (Throwable t) {
             Log.w(TAG, "Failed to update clipboard clear buttons for view state", t);
@@ -142,6 +149,7 @@ public final class GboardClipboardClearRuntime {
                 return;
             }
             refreshButtonsState(clipboardKeyboard, holder, holder.inNormalMode);
+            GboardClipboardTabsRuntime.onDataChanged();
         } catch (Throwable t) {
             Log.w(TAG, "Failed to update clipboard clear buttons after data change", t);
         }

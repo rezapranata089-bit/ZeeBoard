@@ -120,6 +120,7 @@ internal val gboardClipboardClearBytecodePatch = bytecodePatch(
         ).joinToString("|")
 
         hookClipboardStaticInit(keyboardClass, configSpec)
+        hookAdapterItemBound(adapterClass)
         hookClipboardActivate(activateMethod)
         hookClipboardViewState(setViewStateMethod)
         if (updateSectionHeadersMethod != null && adapterKeyboardField != null) {
@@ -231,6 +232,30 @@ private fun BytecodePatchContext.findNotifyDataSetChangedMethod(adapterClass: Mu
         }
     }
     return null
+}
+
+private fun BytecodePatchContext.hookAdapterItemBound(adapterClass: MutableClass) {
+    val baseClass = adapterClass.superclass?.let { mutableClassDefByOrNull(it) } ?: return
+    val abstractBind = baseClass.methods.firstOrNull { method ->
+        method.implementation == null &&
+            method.returnType == "V" &&
+            method.parameterTypes.size == 2 &&
+            method.parameterTypes[0].toString().startsWith("L") &&
+            method.parameterTypes[1].toString() == "I"
+    } ?: return
+    val bindMethod = adapterClass.methods.firstOrNull { method ->
+        method.name == abstractBind.name &&
+            method.returnType == "V" &&
+            method.parameterTypes.map { it.toString() } ==
+            abstractBind.parameterTypes.map { it.toString() }
+    } ?: return
+
+    bindMethod.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p2}, " +
+            "Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardTabsRuntime;" +
+            "->onItemBound(Ljava/lang/Object;Ljava/lang/Object;I)V",
+    )
 }
 
 private fun hookClipboardStaticInit(keyboardClass: MutableClass, configSpec: String) {
