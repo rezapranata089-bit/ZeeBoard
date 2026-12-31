@@ -512,7 +512,6 @@ public final class GboardAiWritingToolsRuntime {
                 || FLAG_ENABLE_SCREENSHOT_CHIP.equals(flagName)
                 || FLAG_ENABLE_CLIPBOARD_RECENT_SCREENSHOT.equals(flagName)
                 || FLAG_ENABLE_EXTENDED_CLIPBOARD_HISTORY.equals(flagName)
-                || FLAG_ENABLE_SYSTEM_CLIPBOARD_DIRECT_PASTE_FOR_QUICK_PASTE.equals(flagName)
                 || FLAG_EMOJI_PALETTE_V2.equals(flagName)
                 || FLAG_SUPER_INSERT.equals(flagName)
                 || FLAG_SUPER_INSERT_VK.equals(flagName)

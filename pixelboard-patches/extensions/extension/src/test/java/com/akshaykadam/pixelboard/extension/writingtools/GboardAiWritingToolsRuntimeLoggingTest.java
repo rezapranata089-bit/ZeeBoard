@@ -543,7 +543,8 @@ public final class GboardAiWritingToolsRuntimeLoggingTest {
                 GboardAiWritingToolsRuntime.FLAG_ENABLE_CLIPBOARD_RECENT_SCREENSHOT));
         Assert.assertTrue(GboardAiWritingToolsRuntime.isStockPhenotypeEnforcedFlag(
                 GboardAiWritingToolsRuntime.FLAG_ENABLE_EXTENDED_CLIPBOARD_HISTORY));
-        Assert.assertTrue(GboardAiWritingToolsRuntime.isStockPhenotypeEnforcedFlag(
+        // Direct paste is not forced: Termux ignores the system paste action.
+        Assert.assertFalse(GboardAiWritingToolsRuntime.isStockPhenotypeEnforcedFlag(
                 GboardAiWritingToolsRuntime.FLAG_ENABLE_SYSTEM_CLIPBOARD_DIRECT_PASTE_FOR_QUICK_PASTE));
 
         // Emoji Picker Palette V2 flag is stock enforced; frequent emoji tab is dynamically configured via GboardEmojiSettings
