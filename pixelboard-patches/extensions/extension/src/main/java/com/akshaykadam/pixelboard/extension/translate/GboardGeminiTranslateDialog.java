@@ -325,7 +325,11 @@ public final class GboardGeminiTranslateDialog {
         Button picker = button(context, gemini[1].isEmpty() ? "Pilih model" : gemini[1],
                 colors[1], colors[3], colors[2]);
         picker.setTag(gemini[1]);
-        picker.setOnClickListener(view -> loadModels(activity, keys, picker));
+        picker.setOnClickListener(view -> loadModels(activity, null, keys, picker, null));
+        Button fetch = button(context, "Pilih model", colors[1], colors[5], colors[2]);
+        fetch.setTag("");
+        fetch.setOnClickListener(
+                view -> loadModels(activity, endpoint, keys, fetch, modelName));
 
         if (!isGemini) {
             add(form, text(context, "Base URL", 13, colors[4], false), 8);
@@ -344,6 +348,9 @@ public final class GboardGeminiTranslateDialog {
         add(form, reveal, 4);
         add(form, text(context, "Model", 13, colors[4], false), 12);
         add(form, isGemini ? picker : modelName, 4);
+        if (!isGemini) {
+            add(form, fetch, 8);
+        }
         CheckBox first = new CheckBox(context);
         first.setText("Jadikan prioritas pertama");
         add(form, first, 8);
@@ -387,7 +394,19 @@ public final class GboardGeminiTranslateDialog {
                 refresh(list, gemini);
             });
         }
-        builder.show();
+        AlertDialog popup = builder.show();
+        Window window = popup.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(shape(context, colors[6], 0, 28));
+        }
+        int[] buttons = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_NEUTRAL};
+        for (int which : buttons) {
+            Button action = popup.getButton(which);
+            if (action != null) {
+                action.setTextColor(colors[5]);
+            }
+        }
     }
 
     private static String collect(LinearLayout list) {
@@ -523,28 +542,42 @@ public final class GboardGeminiTranslateDialog {
         }).start();
     }
 
-    private static void loadModels(Activity activity, EditText apiKey, Button model) {
-        String key = apiKey.getText().toString().trim().split("[\\s,;]+")[0];
-        if (key.isEmpty()) {
-            Toast.makeText(activity, "Isi API key dulu", Toast.LENGTH_SHORT).show();
+    private static void loadModels(Activity activity, EditText endpoint, EditText apiKey,
+            Button model, EditText target) {
+        String key = apiKey.getText().toString().trim().split("[\\s,;]+", 2)[0];
+        String url = endpoint == null ? null : endpoint.getText().toString().trim();
+        if (key.isEmpty() || (url != null && url.isEmpty())) {
+            Toast.makeText(activity, url == null ? "Isi API key dulu"
+                    : "Isi Base URL dan API key dulu", Toast.LENGTH_SHORT).show();
             return;
         }
         model.setEnabled(false);
         model.setText("Memuat model...");
         new Thread(() -> {
             try {
-                List<String> models = GboardGeminiTranslate.listModels(key);
+                List<String> models = url == null
+                        ? GboardGeminiTranslate.listModels(key)
+                        : GboardGeminiTranslate.listProviderModels(url, key);
                 activity.runOnUiThread(() -> {
                     restore(model);
-                    if (activity.isFinishing() || models.isEmpty()) {
+                    if (activity.isFinishing()) {
+                        return;
+                    }
+                    if (models.isEmpty()) {
+                        Toast.makeText(activity, "Daftar model kosong",
+                                Toast.LENGTH_SHORT).show();
                         return;
                     }
                     String[] names = models.toArray(new String[0]);
                     new AlertDialog.Builder(activity)
                             .setTitle("Pilih model")
                             .setItems(names, (dialog, which) -> {
-                                model.setTag(names[which]);
-                                model.setText(names[which]);
+                                if (target != null) {
+                                    target.setText(names[which]);
+                                } else {
+                                    model.setTag(names[which]);
+                                    model.setText(names[which]);
+                                }
                             })
                             .show();
                 });

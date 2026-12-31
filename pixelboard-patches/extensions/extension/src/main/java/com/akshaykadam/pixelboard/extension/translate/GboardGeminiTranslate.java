@@ -309,6 +309,25 @@ public final class GboardGeminiTranslate {
         return translated;
     }
 
+    static List<String> listProviderModels(String endpoint, String apiKey)
+            throws IOException, JSONException {
+        if (!endpoint.startsWith("https://")) {
+            throw new IOException("Endpoint harus diawali https://");
+        }
+        String url = endpoint.replaceAll("/+$", "")
+                .replaceAll("/chat/completions$", "") + "/models";
+        JSONArray items = request(url, apiKey, null).getJSONArray("data");
+        List<String> models = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            String id = items.getJSONObject(i).optString("id");
+            if (!id.isEmpty()) {
+                models.add(id);
+            }
+        }
+        java.util.Collections.sort(models);
+        return models;
+    }
+
     static List<String> listModels(String apiKey) throws IOException, JSONException {
         List<String> models = new ArrayList<>();
         String pageToken = "";
