@@ -156,7 +156,8 @@ public final class GboardTranslateRuntime {
                 GboardGeminiTranslate.trace(query, "Menerjemahkan draf dengan Google Translate");
                 Object reference = null;
                 StringBuilder draft = new StringBuilder();
-                for (Chunk chunk : splitIntoChunks(query, MAX_CHUNK_ENCODED_BYTES)) {
+                for (Chunk chunk : splitIntoChunks(
+                        query.replaceAll("\\bai\\b", "AI"), MAX_CHUNK_ENCODED_BYTES)) {
                     reference = referenceResult(translator, request, chunk.text, handles);
                     draft.append(handles.resultTextField.get(reference))
                             .append(chunk.trailingSeparator);
