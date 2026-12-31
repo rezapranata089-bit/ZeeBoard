@@ -2,11 +2,12 @@ package com.akshaykadam.pixelboard.extension.translate;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -50,11 +51,15 @@ final class GboardModeButton {
                 return;
             }
             Context context = field.getContext();
-            Icon icon = new Icon(context);
+            // Follow the keyboard theme, which can differ from the system night mode.
+            int textColor = field.getCurrentTextColor();
+            boolean darkKeyboard = Color.red(textColor) + Color.green(textColor)
+                    + Color.blue(textColor) > 382;
+            Icon icon = new Icon(context, darkKeyboard);
             icon.setContentDescription("Ganti mode terjemahan AI atau Gboard");
             icon.setOnClickListener(view -> toggle(icon));
             ZenithGlass.press(icon);
-            popup = new PopupWindow(icon, dp(context, 36), dp(context, 36), false);
+            popup = new PopupWindow(icon, dp(context, 34), dp(context, 34), false);
             popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
             popup.setClippingEnabled(false);
             lastX = Integer.MIN_VALUE;
@@ -86,10 +91,10 @@ final class GboardModeButton {
         Context context = editor.getContext();
         int[] location = new int[2];
         editor.getLocationInWindow(location);
-        int size = dp(context, 36);
-        // The language row sits just above the input field.
-        int x = editor.getRootView().getWidth() - size - dp(context, 20);
-        int y = location[1] - dp(context, 33) - size / 2;
+        int size = dp(context, 34);
+        // Mirror the back button on the left side of the language row.
+        int x = editor.getRootView().getWidth() - size - dp(context, 6);
+        int y = location[1] - dp(context, 30) - size / 2;
         try {
             if (!popup.isShowing()) {
                 popup.showAtLocation(editor, Gravity.NO_GRAVITY, x, y);
@@ -145,37 +150,42 @@ final class GboardModeButton {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean dark;
 
-        Icon(Context context) {
+        Icon(Context context, boolean darkKeyboard) {
             super(context);
-            dark = (context.getResources().getConfiguration().uiMode
-                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            dark = darkKeyboard;
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             boolean ai = GboardGeminiTranslate.isActive();
-            GradientDrawable circle = new GradientDrawable();
+            int[] accent = {0xff4285f4, 0xff9b72cb, 0xffd96570};
+            GradientDrawable circle = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    ai ? accent : new int[] {
+                            dark ? 0xff2e2e2e : 0xffe3e3e3,
+                            dark ? 0xff2e2e2e : 0xffe3e3e3});
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(ai ? 0xffa8c7fa : dark ? 0xff2e2e2e : 0xffe3e3e3);
             circle.setBounds(0, 0, getWidth(), getHeight());
             circle.draw(canvas);
 
             float unit = getWidth() / 24f;
-            paint.setColor(ai ? 0xff062e6f : dark ? Color.WHITE : 0xff202124);
-            paint.setStyle(ai ? Paint.Style.FILL : Paint.Style.STROKE);
-            paint.setStrokeWidth(unit);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            sparkle(canvas, 10.5f * unit, 13f * unit, 6.5f * unit);
-            sparkle(canvas, 17f * unit, 7.5f * unit, 3f * unit);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            paint.setShader(ai ? null : new LinearGradient(
+                    5f * unit, 5f * unit, 19f * unit, 19f * unit,
+                    accent, null, Shader.TileMode.CLAMP));
+            sparkle(canvas, 11f * unit, 13f * unit, 7f * unit);
+            sparkle(canvas, 17f * unit, 7f * unit, 3f * unit);
         }
 
         private void sparkle(Canvas canvas, float x, float y, float r) {
             Path path = new Path();
+            float c = r * 0.16f;
             path.moveTo(x, y - r);
-            path.quadTo(x, y, x + r, y);
-            path.quadTo(x, y, x, y + r);
-            path.quadTo(x, y, x - r, y);
-            path.quadTo(x, y, x, y - r);
+            path.quadTo(x + c, y - c, x + r, y);
+            path.quadTo(x + c, y + c, x, y + r);
+            path.quadTo(x - c, y + c, x - r, y);
+            path.quadTo(x - c, y - c, x, y - r);
             path.close();
             canvas.drawPath(path, paint);
         }
