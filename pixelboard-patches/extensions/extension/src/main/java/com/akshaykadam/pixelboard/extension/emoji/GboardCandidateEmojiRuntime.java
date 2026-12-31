@@ -242,7 +242,14 @@ public final class GboardCandidateEmojiRuntime {
         }
         Object target = candidates.get(1);
         try {
-            if (getCandidateText(target) != null) {
+            CharSequence original = getCandidateText(target);
+            if (original != null) {
+                if (!note.contentEquals(original)) {
+                    pendingOriginal = original.toString();
+                }
+                pendingTyped = typed.toString();
+                pendingNote = note;
+                imeService = findImeService(context);
                 candidateTextField.set(target, note);
                 setCandidateAutoCorrection(target, false);
             }
@@ -409,8 +416,70 @@ public final class GboardCandidateEmojiRuntime {
         }
     }
 
+    private static volatile String pendingNote = null;
+    private static volatile String pendingOriginal = null;
+    private static volatile String pendingTyped = null;
+    private static volatile android.inputmethodservice.InputMethodService imeService = null;
+
+    private static android.inputmethodservice.InputMethodService findImeService(Context context) {
+        while (context != null) {
+            if (context instanceof android.inputmethodservice.InputMethodService) {
+                return (android.inputmethodservice.InputMethodService) context;
+            }
+            if (!(context instanceof android.content.ContextWrapper)) {
+                break;
+            }
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
+    // Gboard commits its own copy of the word, so swap it for the note afterwards.
+    private static void commitPendingNote(Context context, Object candidate) {
+        final String note = pendingNote;
+        final String original = pendingOriginal;
+        final String typed = pendingTyped;
+        CharSequence selected = getCandidateText(candidate);
+        if (note == null || selected == null || !note.contentEquals(selected)) {
+            return;
+        }
+        final android.inputmethodservice.InputMethodService service =
+                imeService != null ? imeService : findImeService(context);
+        if (service == null) {
+            android.util.Log.w("PixelBoardNote", "InputMethodService not found");
+            return;
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            android.view.inputmethod.InputConnection connection = service.getCurrentInputConnection();
+            if (connection == null) {
+                return;
+            }
+            connection.beginBatchEdit();
+            connection.finishComposingText();
+            CharSequence before = connection.getTextBeforeCursor(128, 0);
+            String text = before == null ? "" : before.toString();
+            android.util.Log.d("PixelBoardNote", "replacing, original=" + original);
+            if (!text.endsWith(note)) {
+                int space = text.endsWith(" ") ? 1 : 0;
+                String core = text.substring(0, text.length() - space).toLowerCase();
+                for (String word : new String[] {original, typed}) {
+                    if (word != null && core.endsWith(word.toLowerCase())) {
+                        connection.deleteSurroundingText(word.length() + space, 0);
+                        break;
+                    }
+                }
+                connection.commitText(note, 1);
+            }
+            connection.endBatchEdit();
+        }, 50);
+    }
+
     /** Records a verbatim word after Gboard handles an explicit candidate selection. */
     public static void onCandidateSelected(Context context, Object candidate, boolean commit) {
+        android.util.Log.d("PixelBoardNote", "candidate selected, commit=" + commit);
+        if (candidate != null) {
+            commitPendingNote(context, candidate);
+        }
         if (!commit || candidate == null) {
             return;
         }
