@@ -523,8 +523,9 @@ public final class GboardCandidateEmojiRuntime {
         TextPaint textPaint = new TextPaint(label.getPaint());
         textPaint.setColor(label.getCurrentTextColor());
         textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        textPaint.setTextSize(label.getTextSize() * 0.82f);
 
-        float padding = 16 * density;
+        float padding = 14 * density;
         float maxWidth = holder.getWidth() * 0.6f;
         String preview = android.text.TextUtils.ellipsize(
                 note.replace('\n', ' ').trim(),
@@ -532,10 +533,11 @@ public final class GboardCandidateEmojiRuntime {
                 maxWidth - padding * 2,
                 android.text.TextUtils.TruncateAt.END).toString();
         float width = Math.min(maxWidth, textPaint.measureText(preview) + padding * 2);
-        float height = Math.min(holder.getHeight(), 34 * density);
+        float glow = 6 * density;
+        float height = Math.min(holder.getHeight() - glow * 2, 30 * density);
 
         // Drawn on the holder so the slot's own backgrounds cannot clip or cover the pill.
-        chipDrawable = createNoteChipDrawable(preview, textPaint, height);
+        chipDrawable = createNoteChipDrawable(preview, textPaint, height, glow);
         int left = Math.round((holder.getWidth() - width) / 2f);
         int top = Math.round((holder.getHeight() - height) / 2f);
         chipDrawable.setBounds(left, top, Math.round(left + width), Math.round(top + height));
@@ -550,13 +552,22 @@ public final class GboardCandidateEmojiRuntime {
     }
 
     private static android.graphics.drawable.Drawable createNoteChipDrawable(
-            String text, TextPaint textPaint, float height) {
+            String text, TextPaint textPaint, float height, float glow) {
         android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         fill.setColor((textPaint.getColor() & 0x00FFFFFF) | 0x1F000000);
+        android.graphics.Paint halo = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        halo.setColor((textPaint.getColor() & 0x00FFFFFF) | 0x05000000);
         return new android.graphics.drawable.Drawable() {
             @Override
             public void draw(android.graphics.Canvas canvas) {
                 android.graphics.RectF rect = new android.graphics.RectF(getBounds());
+                // Stacked faint layers fade outward into a soft glow.
+                for (int step = 6; step >= 1; step--) {
+                    float spread = glow * step / 6f;
+                    android.graphics.RectF ring = new android.graphics.RectF(rect);
+                    ring.inset(-spread, -spread);
+                    canvas.drawRoundRect(ring, height / 2f + spread, height / 2f + spread, halo);
+                }
                 canvas.drawRoundRect(rect, height / 2f, height / 2f, fill);
                 float baseline = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f;
                 canvas.drawText(text, rect.centerX(), baseline, textPaint);
