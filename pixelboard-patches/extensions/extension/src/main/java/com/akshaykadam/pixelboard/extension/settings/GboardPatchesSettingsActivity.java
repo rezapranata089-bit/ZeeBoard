@@ -3199,8 +3199,8 @@ public final class GboardPatchesSettingsActivity extends Activity
                 }));
 
         writingToolsRows.add(new GboardPatchesSettingsContract.NavigationRow(
-                "Gemini Translate",
-                "API key, model, dan prompt gaya terjemahan",
+                "AI Translate",
+                "Provider AI, urutan cadangan, dan gaya terjemahan",
                 true,
                 () -> GboardGeminiTranslateDialog.show(GboardPatchesSettingsActivity.this,
                         new int[] {palette.surfaceAlt, palette.surface, palette.surfaceStroke,

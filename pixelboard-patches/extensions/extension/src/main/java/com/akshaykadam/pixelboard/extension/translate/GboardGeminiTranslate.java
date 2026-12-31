@@ -96,7 +96,7 @@ public final class GboardGeminiTranslate {
         } else if (detail.startsWith("HTTP 429")) {
             reason = "Kuota habis atau permintaan terlalu sering.";
         } else if (detail.startsWith("HTTP 5")) {
-            reason = "Server Gemini sedang sibuk. Coba lagi atau ganti model.";
+            reason = "Server AI sedang sibuk. Coba lagi atau ganti model.";
         } else {
             reason = "Terjemahan gagal.";
         }

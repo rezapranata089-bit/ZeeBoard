@@ -2,18 +2,27 @@ package com.akshaykadam.pixelboard.extension.translate;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
+import android.text.Editable;
 import android.text.InputType;
-import android.text.method.PasswordTransformationMethod;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -27,7 +36,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Settings dialog for the Gemini translate backend. */
+/** Full screen settings for the AI translate backends. */
 public final class GboardGeminiTranslateDialog {
     private static final String[][] PRESETS = {
             {"Santai", "Gunakan gaya santai seperti chat teman."},
@@ -41,166 +50,395 @@ public final class GboardGeminiTranslateDialog {
     /** colors: dialog, card, stroke, primary text, secondary text, accent, field. */
     public static void show(Activity activity, int[] colors) {
         SharedPreferences prefs = GboardGeminiTranslate.preferences(activity);
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        Context context = builder.getContext();
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_DayNight);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Context context = dialog.getContext();
+        String[] gemini = {
+                prefs.getString(GboardGeminiTranslate.KEY_API, ""),
+                prefs.getString(GboardGeminiTranslate.KEY_MODEL, "")};
 
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(context, 16), dp(context, 20), dp(context, 16), dp(context, 4));
-        panel.addView(text(context, "Gemini Translate", 22, colors[3], true));
-        panel.addView(text(context, "Terjemahan dengan gaya pilihanmu", 13, colors[4], false));
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colors[6]);
+        root.setFitsSystemWindows(true);
 
-        LinearLayout connection = card(context, panel, colors);
+        LinearLayout bar = new LinearLayout(context);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(context, 4), dp(context, 8), dp(context, 16), dp(context, 8));
+        TextView back = text(context, "←", 24, colors[3], false);
+        back.setContentDescription("Kembali");
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(view -> dialog.dismiss());
+        bar.addView(back, new LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)));
+        bar.addView(text(context, "AI Translate", 22, colors[3], false),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        Button save = button(context, "Simpan", colors[5], colors[6], colors[5]);
+        bar.addView(save);
+        root.addView(bar);
+
+        LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 32));
+
         Switch enabled = new Switch(context);
-        enabled.setText("Aktifkan di panel Translate");
+        enabled.setText("Aktifkan AI Translate\nTampil di panel Translate");
         enabled.setTextColor(colors[3]);
         enabled.setTextSize(15);
-        enabled.setMinHeight(dp(context, 48));
-        ColorStateList tint = new ColorStateList(
-                new int[][] {{android.R.attr.state_checked}, {}},
-                new int[] {colors[5], colors[4]});
-        ZenithGlass.iosSwitch(enabled, colors[5]);
+        enabled.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16));
+        enabled.setBackground(shape(context, colors[1], 0, 28));
+        materialSwitch(enabled, colors);
         enabled.setChecked(prefs.getBoolean(GboardGeminiTranslate.KEY_ENABLED, false));
-        connection.addView(enabled);
+        add(page, enabled, 0);
 
-        connection.addView(text(context, "API key", 13, colors[4], false));
-        EditText apiKey = new EditText(context);
-        apiKey.setHint("API key Gemini, pisahkan dengan koma");
-        apiKey.setSingleLine(true);
-        apiKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        apiKey.setText(prefs.getString(GboardGeminiTranslate.KEY_API, ""));
-        field(apiKey, colors);
-        add(connection, apiKey, 4);
+        section(page, "Urutan provider", colors);
+        add(page, text(context, "Geser ≡ untuk mengurutkan. Yang teratas dicoba lebih dulu, "
+                + "sisanya jadi cadangan. Ketuk untuk mengubah.", 13, colors[4], false), 4);
 
-        TextView reveal = text(context, "Tampilkan key", 13, colors[5], true);
-        reveal.setGravity(Gravity.END);
-        reveal.setPadding(0, dp(context, 8), 0, dp(context, 8));
-        reveal.setOnClickListener(view -> {
-            boolean hidden = apiKey.getTransformationMethod() != null;
-            apiKey.setTransformationMethod(
-                    hidden ? null : PasswordTransformationMethod.getInstance());
-            apiKey.setSelection(apiKey.length());
-            reveal.setText(hidden ? "Sembunyikan key" : "Tampilkan key");
-        });
-        connection.addView(reveal);
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setBackground(shape(context, colors[1], 0, 16));
+        GradientDrawable divider = shape(context, colors[2], 0, 0);
+        divider.setSize(1, dp(context, 1));
+        list.setDividerDrawable(divider);
+        list.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        add(page, list, 12);
 
-        connection.addView(text(context, "Model", 13, colors[4], false));
-        Button model = button(context, colors[6], colors[3], colors[2]);
-        String savedModel = prefs.getString(GboardGeminiTranslate.KEY_MODEL, "");
-        model.setTag(savedModel);
-        model.setText(savedModel.isEmpty() ? "Pilih model" : savedModel);
-        add(connection, model, 4);
-
-        Button test = button(context, colors[1], colors[5], colors[5]);
-        test.setText("Tes API");
-        add(connection, test, 10);
-
-        TextView testResult = text(context, "", 13, colors[4], false);
-        testResult.setTextIsSelectable(true);
-        add(connection, testResult, 6);
-
-        LinearLayout providers = new LinearLayout(context);
-        providers.setOrientation(LinearLayout.VERTICAL);
-        add(panel, providers, 0);
+        boolean hasGemini = false;
         try {
             JSONArray saved = new JSONArray(
                     prefs.getString(GboardGeminiTranslate.KEY_PROVIDERS, "[]"));
             for (int i = 0; i < saved.length(); i++) {
-                addProvider(providers, saved.getJSONObject(i), colors);
+                JSONObject item = saved.getJSONObject(i);
+                hasGemini |= item.optBoolean("gemini");
+                addRow(activity, list, item, gemini, colors);
             }
         } catch (JSONException ignored) {
             // Start with an empty list when the saved value cannot be read.
         }
-        boolean hasGemini = false;
-        for (int i = 0; i < providers.getChildCount(); i++) {
-            hasGemini |= ((EditText[]) providers.getChildAt(i).getTag()).length == 0;
-        }
         if (!hasGemini) {
-            JSONObject gemini = new JSONObject();
+            JSONObject item = new JSONObject();
             try {
-                gemini.put("gemini", true);
+                item.put("gemini", true);
             } catch (JSONException ignored) {
                 // A boolean is always a valid JSON value.
             }
-            addProvider(providers, gemini, colors);
-            move(providers, providers.getChildAt(providers.getChildCount() - 1),
-                    -providers.getChildCount());
+            View row = addRow(activity, list, item, gemini, colors);
+            list.removeView(row);
+            list.addView(row, 0);
         }
-        add(panel, text(context, "API dicoba dari urutan paling atas.", 12, colors[4], false), 8);
-        Button addButton = button(context, colors[1], colors[5], colors[5]);
-        addButton.setText("+ Tambah provider");
-        addButton.setOnClickListener(
-                view -> addProvider(providers, new JSONObject(), colors));
-        add(panel, addButton, 12);
+        refresh(list, gemini);
 
-        LinearLayout styleCard = card(context, panel, colors);
-        styleCard.addView(text(context, "Gaya terjemahan", 15, colors[3], true));
+        Button addProvider = button(context, "+ Tambah provider", colors[6], colors[5], colors[2]);
+        addProvider.setOnClickListener(
+                view -> edit(activity, list, null, gemini, colors));
+        add(page, addProvider, 12);
 
-        EditText prompt = new EditText(context);
-        prompt.setHint("Contoh: gaya santai seperti chat teman");
-        prompt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        section(page, "Gaya terjemahan", colors);
+        EditText prompt = input(context, "Contoh: santai seperti chat teman",
+                prefs.getString(GboardGeminiTranslate.KEY_PROMPT,
+                        GboardGeminiTranslate.DEFAULT_PROMPT), colors);
+        prompt.setSingleLine(false);
         prompt.setMinLines(3);
         prompt.setGravity(Gravity.TOP | Gravity.START);
-        prompt.setText(prefs.getString(
-                GboardGeminiTranslate.KEY_PROMPT, GboardGeminiTranslate.DEFAULT_PROMPT));
-        field(prompt, colors);
 
-        LinearLayout presets = new LinearLayout(context);
-        for (String[] preset : PRESETS) {
-            Button chip = button(context, colors[6], colors[3], colors[2]);
-            chip.setText(preset[0]);
-            chip.setSingleLine(true);
-            chip.setOnClickListener(view -> prompt.setText(preset[1]));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
-            params.setMargins(dp(context, 3), 0, dp(context, 3), 0);
-            presets.addView(chip, params);
+        LinearLayout segments = new LinearLayout(context);
+        segments.setPadding(dp(context, 1), dp(context, 1), dp(context, 1), dp(context, 1));
+        segments.setBackground(shape(context, 0, colors[2], 24));
+        TextView[] options = new TextView[PRESETS.length];
+        Runnable highlight = () -> {
+            for (int i = 0; i < options.length; i++) {
+                boolean selected = PRESETS[i][1].contentEquals(prompt.getText());
+                options[i].setText((selected ? "✓ " : "") + PRESETS[i][0]);
+                options[i].setBackground(shape(context,
+                        selected ? (colors[5] & 0x00ffffff) | 0x40000000 : 0, 0, 23));
+            }
+        };
+        for (int i = 0; i < PRESETS.length; i++) {
+            String value = PRESETS[i][1];
+            options[i] = text(context, PRESETS[i][0], 14, colors[3], true);
+            options[i].setGravity(Gravity.CENTER);
+            options[i].setOnClickListener(view -> prompt.setText(value));
+            segments.addView(options[i],
+                    new LinearLayout.LayoutParams(0, dp(context, 44), 1f));
         }
-        add(styleCard, presets, 10);
-        add(styleCard, prompt, 10);
+        prompt.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {
+            }
 
-        add(panel, text(context, "Bahasa tujuan mengikuti panel Translate. "
-                + "Teks dikirim ke Google, jadi jangan terjemahkan data rahasia.",
-                12, colors[4], false), 12);
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+            }
 
-        model.setOnClickListener(view -> loadModels(activity, apiKey, model));
-        test.setOnClickListener(view -> testApi(activity, apiKey.getText().toString().trim(),
-                (String) model.getTag(), collect(providers),
-                prompt.getText().toString().trim(), test, testResult));
+            @Override
+            public void afterTextChanged(Editable value) {
+                highlight.run();
+            }
+        });
+        highlight.run();
+        add(page, segments, 12);
+        add(page, prompt, 12);
+
+        Button test = button(context, "Tes API", colors[1], colors[5], colors[1]);
+        add(page, test, 24);
+        TextView result = text(context, "", 13, colors[4], false);
+        result.setTextIsSelectable(true);
+        add(page, result, 8);
+        test.setOnClickListener(view -> testApi(activity, gemini[0], gemini[1],
+                collect(list), prompt.getText().toString().trim(), test, result));
+
+        add(page, text(context, "Bahasa tujuan mengikuti panel Translate. Teks dikirim ke "
+                + "provider AI, jadi jangan terjemahkan data rahasia.",
+                12, colors[4], false), 16);
+
+        save.setOnClickListener(view -> {
+            String providers = collect(list);
+            prefs.edit()
+                    .putBoolean(GboardGeminiTranslate.KEY_ENABLED, enabled.isChecked())
+                    .putString(GboardGeminiTranslate.KEY_API, gemini[0])
+                    .putString(GboardGeminiTranslate.KEY_PROVIDERS, providers)
+                    .putString(GboardGeminiTranslate.KEY_MODEL, gemini[1])
+                    .putString(GboardGeminiTranslate.KEY_PROMPT,
+                            prompt.getText().toString().trim())
+                    .apply();
+            boolean empty = GboardGeminiTranslate.targets(
+                    gemini[0], gemini[1], providers).isEmpty();
+            Toast.makeText(activity, enabled.isChecked() && empty
+                    ? "Isi minimal satu provider lengkap" : "Pengaturan disimpan",
+                    Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
 
         ScrollView scroll = new ScrollView(context);
-        scroll.addView(panel);
+        scroll.addView(page);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        dialog.setContentView(root);
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setLayout(-1, -1);
+            window.setBackgroundDrawable(new ColorDrawable(colors[6]));
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+    }
 
-        AlertDialog dialog = builder.setView(scroll)
-                .setPositiveButton("Simpan", (ignored, which) -> {
-                    String key = apiKey.getText().toString().trim();
-                    String selected = (String) model.getTag();
-                    prefs.edit()
-                            .putBoolean(GboardGeminiTranslate.KEY_ENABLED, enabled.isChecked())
-                            .putString(GboardGeminiTranslate.KEY_API, key)
-                            .putString(GboardGeminiTranslate.KEY_PROVIDERS, collect(providers))
-                            .putString(GboardGeminiTranslate.KEY_MODEL, selected)
-                            .putString(GboardGeminiTranslate.KEY_PROMPT,
-                                    prompt.getText().toString().trim())
-                            .apply();
-                    if (enabled.isChecked() && GboardGeminiTranslate.targets(
-                            key, selected, collect(providers)).isEmpty()) {
-                        Toast.makeText(activity, "Isi minimal satu API lengkap",
-                                Toast.LENGTH_LONG).show();
-                    }
-                })
+    private static View addRow(Activity activity, LinearLayout list, JSONObject item,
+            String[] gemini, int[] colors) {
+        Context context = list.getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 72));
+        row.setPadding(dp(context, 16), dp(context, 8), dp(context, 4), dp(context, 8));
+        row.setTag(item);
+        row.setBackground(ripple(context, colors[1], 0, colors[5], 16));
+        row.setOnClickListener(view -> edit(activity, list, row, gemini, colors));
+
+        TextView number = text(context, "", 14, colors[5], true);
+        row.addView(number, new LinearLayout.LayoutParams(dp(context, 28), -2));
+        LinearLayout labels = new LinearLayout(context);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(context, "", 16, colors[3], false));
+        labels.addView(text(context, "", 13, colors[4], false));
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView handle = text(context, "≡", 24, colors[4], false);
+        handle.setContentDescription("Geser untuk mengurutkan");
+        handle.setGravity(Gravity.CENTER);
+        float[] startY = {0};
+        handle.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                startY[0] = event.getRawY();
+                list.requestDisallowInterceptTouchEvent(true);
+                row.setTranslationZ(dp(context, 8));
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                float moved = event.getRawY() - startY[0];
+                int index = list.indexOfChild(row);
+                int next = index + (moved > 0 ? 1 : -1);
+                View other = list.getChildAt(next);
+                if (other != null && Math.abs(moved) > other.getHeight() / 2f) {
+                    // Move the neighbour, because detaching the dragged row ends the gesture.
+                    list.removeViewAt(next);
+                    list.addView(other, index);
+                    float shift = moved > 0 ? other.getHeight() : -other.getHeight();
+                    startY[0] += shift;
+                    moved -= shift;
+                    refresh(list, gemini);
+                }
+                row.setTranslationY(moved);
+            } else if (action == MotionEvent.ACTION_UP
+                    || action == MotionEvent.ACTION_CANCEL) {
+                row.setTranslationY(0);
+                row.setTranslationZ(0);
+            }
+            return true;
+        });
+        row.addView(handle, new LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)));
+        list.addView(row);
+        return row;
+    }
+
+    private static void refresh(LinearLayout list, String[] gemini) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) list.getChildAt(i);
+            JSONObject item = (JSONObject) row.getTag();
+            boolean isGemini = item.optBoolean("gemini");
+            String keys = isGemini ? gemini[0] : item.optString("keys");
+            String model = isGemini ? gemini[1] : item.optString("model");
+            String endpoint = item.optString("endpoint");
+            String host = Uri.parse(endpoint).getHost();
+            int count = 0;
+            for (String key : keys.split("[\\s,;]+")) {
+                if (!key.isEmpty()) {
+                    count++;
+                }
+            }
+            boolean ready = count > 0 && !model.isEmpty()
+                    && (isGemini || !endpoint.isEmpty());
+            LinearLayout labels = (LinearLayout) row.getChildAt(1);
+            ((TextView) row.getChildAt(0)).setText(String.valueOf(i + 1));
+            ((TextView) labels.getChildAt(0)).setText(
+                    isGemini ? "Google Gemini" : host != null ? host : "Provider kustom");
+            ((TextView) labels.getChildAt(1)).setText(ready
+                    ? model.replace("models/", "") + " • " + count + " key"
+                    : "Belum lengkap");
+        }
+    }
+
+    private static void edit(Activity activity, LinearLayout list, View row,
+            String[] gemini, int[] colors) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        Context context = builder.getContext();
+        JSONObject item = row == null ? new JSONObject() : (JSONObject) row.getTag();
+        boolean isGemini = item.optBoolean("gemini");
+
+        LinearLayout form = new LinearLayout(context);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(context, 24), dp(context, 8), dp(context, 24), 0);
+
+        EditText endpoint = input(context, "https://contoh.com/v1",
+                item.optString("endpoint"), colors);
+        EditText modelName = input(context, "Nama model", item.optString("model"), colors);
+        EditText keys = input(context, "Pisahkan dengan koma",
+                isGemini ? gemini[0] : item.optString("keys"), colors);
+        keys.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        Button picker = button(context, gemini[1].isEmpty() ? "Pilih model" : gemini[1],
+                colors[1], colors[3], colors[2]);
+        picker.setTag(gemini[1]);
+        picker.setOnClickListener(view -> loadModels(activity, keys, picker));
+
+        if (!isGemini) {
+            add(form, text(context, "Base URL", 13, colors[4], false), 8);
+            add(form, endpoint, 4);
+        }
+        add(form, text(context, "API key", 13, colors[4], false), 12);
+        add(form, keys, 4);
+        CheckBox reveal = new CheckBox(context);
+        reveal.setText("Tampilkan key");
+        reveal.setOnCheckedChangeListener((view, checked) -> {
+            keys.setInputType(InputType.TYPE_CLASS_TEXT | (checked
+                    ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            keys.setSelection(keys.length());
+        });
+        add(form, reveal, 4);
+        add(form, text(context, "Model", 13, colors[4], false), 12);
+        add(form, isGemini ? picker : modelName, 4);
+        CheckBox first = new CheckBox(context);
+        first.setText("Jadikan prioritas pertama");
+        add(form, first, 8);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(form);
+        builder.setTitle(isGemini ? "Google Gemini"
+                        : row == null ? "Tambah provider" : "Ubah provider")
+                .setView(scroll)
                 .setNegativeButton("Batal", null)
-                .show();
-        ZenithGlass.sheet(dialog, colors[0]);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colors[5]);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colors[4]);
+                .setPositiveButton("Selesai", (dialog, which) -> {
+                    String key = keys.getText().toString().trim();
+                    View target = row;
+                    if (isGemini) {
+                        gemini[0] = key;
+                        gemini[1] = (String) picker.getTag();
+                    } else {
+                        String url = endpoint.getText().toString().trim();
+                        String model = modelName.getText().toString().trim();
+                        if (row == null && (url + model + key).isEmpty()) {
+                            return;
+                        }
+                        try {
+                            item.put("endpoint", url).put("model", model).put("keys", key);
+                        } catch (JSONException ignored) {
+                            // Plain strings are always valid JSON values.
+                        }
+                        if (target == null) {
+                            target = addRow(activity, list, item, gemini, colors);
+                        }
+                    }
+                    if (first.isChecked()) {
+                        list.removeView(target);
+                        list.addView(target, 0);
+                    }
+                    refresh(list, gemini);
+                });
+        if (!isGemini && row != null) {
+            builder.setNeutralButton("Hapus", (dialog, which) -> {
+                list.removeView(row);
+                refresh(list, gemini);
+            });
+        }
+        builder.show();
+    }
+
+    private static String collect(LinearLayout list) {
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            result.put((JSONObject) list.getChildAt(i).getTag());
+        }
+        return result.toString();
     }
 
     private static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
-    private static Drawable rounded(Context context, int fill, int stroke, int radius) {
-        return ZenithGlass.surface(context, fill, radius);
+    private static GradientDrawable shape(Context context, int fill, int stroke, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(context, radius));
+        if (stroke != 0) {
+            shape.setStroke(dp(context, 1), stroke);
+        }
+        return shape;
+    }
+
+    private static RippleDrawable ripple(Context context, int fill, int stroke, int accent,
+            int radius) {
+        return new RippleDrawable(
+                ColorStateList.valueOf((accent & 0x00ffffff) | 0x33000000),
+                shape(context, fill, stroke, radius), shape(context, -1, 0, radius));
+    }
+
+    private static void materialSwitch(Switch toggle, int[] colors) {
+        Context context = toggle.getContext();
+        StateListDrawable track = new StateListDrawable();
+        StateListDrawable thumb = new StateListDrawable();
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        for (int i = 0; i < states.length; i++) {
+            boolean on = i == 0;
+            GradientDrawable pill = shape(context, on ? colors[5] : colors[6],
+                    on ? colors[5] : colors[4], 16);
+            pill.setSize(dp(context, 52), dp(context, 32));
+            track.addState(states[i], pill);
+            GradientDrawable dot = shape(context, on ? colors[6] : colors[4], 0, 16);
+            dot.setSize(dp(context, on ? 24 : 16), dp(context, on ? 24 : 16));
+            thumb.addState(states[i], new InsetDrawable(dot, dp(context, on ? 4 : 8)));
+        }
+        toggle.setThumbTintList(null);
+        toggle.setTrackTintList(null);
+        toggle.setTrackDrawable(track);
+        toggle.setThumbDrawable(thumb);
+        toggle.setSwitchMinWidth(dp(context, 52));
     }
 
     private static TextView text(Context context, String value, int size, int color,
@@ -215,115 +453,41 @@ public final class GboardGeminiTranslateDialog {
         return view;
     }
 
+    private static void section(LinearLayout page, String title, int[] colors) {
+        add(page, text(page.getContext(), title, 14, colors[5], true), 28);
+    }
+
     private static void add(LinearLayout parent, View child, int topMargin) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(parent.getContext(), topMargin);
         parent.addView(child, params);
     }
 
-    private static LinearLayout card(Context context, LinearLayout parent, int[] colors) {
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(context, colors[1], colors[2], 20));
-        int padding = dp(context, 14);
-        card.setPadding(padding, padding, padding, padding);
-        add(parent, card, 14);
-        return card;
-    }
-
-    private static void field(EditText input, int[] colors) {
-        Context context = input.getContext();
+    private static EditText input(Context context, String hint, String value, int[] colors) {
+        EditText input = new EditText(context);
+        input.setHint(hint);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setText(value);
         input.setTextColor(colors[3]);
         input.setHintTextColor(colors[4]);
         input.setTextSize(15);
-        input.setBackground(rounded(context, colors[6], colors[2], 14));
-        input.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
+        input.setBackground(shape(context, colors[1], colors[2], 8));
+        input.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
+        return input;
     }
 
-    private static Button button(Context context, int fill, int textColor, int stroke) {
+    private static Button button(Context context, String label, int fill, int textColor,
+            int stroke) {
         Button button = new Button(context);
+        button.setText(label);
         button.setAllCaps(false);
         button.setTextColor(textColor);
         button.setStateListAnimator(null);
-        button.setMinHeight(dp(context, 46));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x338AB4F8),
-                rounded(context, fill, stroke, 23), null));
-        ZenithGlass.press(button);
+        button.setMinHeight(dp(context, 48));
+        button.setPadding(dp(context, 24), 0, dp(context, 24), 0);
+        button.setBackground(ripple(context, fill, stroke, textColor, 24));
         return button;
-    }
-
-    private static void addProvider(LinearLayout list, JSONObject saved, int[] colors) {
-        Context context = list.getContext();
-        LinearLayout card = card(context, list, colors);
-        boolean gemini = saved.optBoolean("gemini");
-        card.addView(text(context, gemini ? "Gemini (key & model di atas)" : "Provider",
-                15, colors[3], true));
-        String[] names = {"endpoint", "model", "keys"};
-        String[] hints = {"https://contoh.com/v1", "Nama model", "API key, pisahkan koma"};
-        EditText[] inputs = new EditText[gemini ? 0 : names.length];
-        for (int i = 0; i < inputs.length; i++) {
-            EditText input = new EditText(context);
-            input.setHint(hints[i]);
-            input.setSingleLine(true);
-            input.setInputType(InputType.TYPE_CLASS_TEXT | (i == 2
-                    ? InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    : InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
-            input.setText(saved.optString(names[i]));
-            field(input, colors);
-            add(card, input, 8);
-            inputs[i] = input;
-        }
-        card.setTag(inputs);
-
-        LinearLayout order = new LinearLayout(context);
-        String[] labels = {"▲ Naik", "▼ Turun"};
-        for (int i = 0; i < labels.length; i++) {
-            int step = i == 0 ? -1 : 1;
-            Button arrow = button(context, colors[6], colors[3], colors[2]);
-            arrow.setText(labels[i]);
-            arrow.setOnClickListener(view -> move(list, card, step));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
-            params.setMargins(dp(context, 3), 0, dp(context, 3), 0);
-            order.addView(arrow, params);
-        }
-        add(card, order, 10);
-
-        if (!gemini) {
-            TextView remove = text(context, "Hapus provider", 13, 0xfff28b82, true);
-            remove.setGravity(Gravity.END);
-            remove.setPadding(0, dp(context, 10), 0, 0);
-            remove.setOnClickListener(view -> list.removeView(card));
-            card.addView(remove);
-        }
-    }
-
-    private static void move(LinearLayout list, View card, int step) {
-        int current = list.indexOfChild(card);
-        int target = Math.max(0, Math.min(list.getChildCount() - 1, current + step));
-        if (target != current) {
-            list.removeViewAt(current);
-            list.addView(card, target);
-        }
-    }
-
-    private static String collect(LinearLayout list) {
-        JSONArray result = new JSONArray();
-        for (int i = 0; i < list.getChildCount(); i++) {
-            EditText[] inputs = (EditText[]) list.getChildAt(i).getTag();
-            try {
-                if (inputs.length == 0) {
-                    result.put(new JSONObject().put("gemini", true));
-                    continue;
-                }
-                result.put(new JSONObject()
-                        .put("endpoint", inputs[0].getText().toString().trim())
-                        .put("model", inputs[1].getText().toString().trim())
-                        .put("keys", inputs[2].getText().toString().trim()));
-            } catch (JSONException ignored) {
-                // Plain strings are always valid JSON values.
-            }
-        }
-        return result.toString();
     }
 
     private static void testApi(Activity activity, String keys, String model, String providers,
