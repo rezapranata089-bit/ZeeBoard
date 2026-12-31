@@ -95,6 +95,7 @@ public final class GboardClipboardClearRuntime {
             holder.keyboardRef = new WeakReference<>(clipboardKeyboard);
             Config cfg = config;
             if (cfg != null) {
+                GboardClipboardTabsRuntime.setKeyboard(clipboardKeyboard);
                 GboardClipboardTabsRuntime.attach(headerView,
                         getField(clipboardKeyboard.getClass(), cfg.adapterField).get(clipboardKeyboard));
             }

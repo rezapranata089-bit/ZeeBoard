@@ -15,6 +15,8 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -35,11 +37,109 @@ public final class GboardClipboardTabsRuntime {
 
     private static WeakReference<Object> adapterRef = new WeakReference<>(null);
     private static WeakReference<View> headerRef = new WeakReference<>(null);
+    private static WeakReference<Object> keyboardRef = new WeakReference<>(null);
+    private static final String ORDER_PREFS = "pixelboard_clipboard_order";
+    private static final String ORDER_KEY = "pinned_ids";
     private static boolean showPinned;
     private static boolean normalMode = true;
     private static boolean bindHooked;
 
     private GboardClipboardTabsRuntime() {
+    }
+
+    static void setKeyboard(Object keyboard) {
+        keyboardRef = new WeakReference<>(keyboard);
+    }
+
+    /** Closes Gboard's long-press popup once a drag starts. */
+    static void dismissPopup() {
+        Object keyboard = keyboardRef.get();
+        if (keyboard == null) {
+            return;
+        }
+        try {
+            keyboard.getClass().getMethod("I").invoke(keyboard);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to dismiss clipboard popup", t);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static void moveItem(Context context, Object dragged, Object destination) {
+        Object adapter = adapterRef.get();
+        if (adapter == null) {
+            return;
+        }
+        try {
+            List<Object> items = (List<Object>) readField(adapter, itemsFieldName);
+            int from = items.indexOf(dragged);
+            int to = items.indexOf(destination);
+            if (from < 0 || to < 0 || from == to) {
+                return;
+            }
+            items.remove(from);
+            items.add(to, dragged);
+            StringBuilder order = new StringBuilder();
+            for (Object item : items) {
+                if (isPinnedClip(item)) {
+                    order.append(idOf(item)).append(',');
+                }
+            }
+            context.getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(ORDER_KEY, order.toString()).apply();
+            refresh();
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to move pinned clip", t);
+        }
+    }
+
+    /** Restores the saved pinned order; newly pinned clips stay first. */
+    @SuppressWarnings("unchecked")
+    private static void applySavedOrder(Object adapter) {
+        View header = headerRef.get();
+        if (header == null || itemsFieldName == null) {
+            return;
+        }
+        String saved = header.getContext()
+                .getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE)
+                .getString(ORDER_KEY, "");
+        if (saved.isEmpty()) {
+            return;
+        }
+        try {
+            List<String> order = Arrays.asList(saved.split(","));
+            List<Object> items = (List<Object>) readField(adapter, itemsFieldName);
+            List<Integer> slots = new ArrayList<>();
+            List<Object> pinned = new ArrayList<>();
+            for (int i = 0; i < items.size(); i++) {
+                if (isPinnedClip(items.get(i))) {
+                    slots.add(i);
+                    pinned.add(items.get(i));
+                }
+            }
+            pinned.sort((a, b) -> Integer.compare(rankOf(order, a), rankOf(order, b)));
+            for (int i = 0; i < slots.size(); i++) {
+                items.set(slots.get(i), pinned.get(i));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to restore pinned order", t);
+        }
+    }
+
+    private static int rankOf(List<String> order, Object item) {
+        try {
+            return order.indexOf(Long.toString(idOf(item)));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static long idOf(Object item) throws Exception {
+        return ((Number) readField(item, idFieldName)).longValue();
+    }
+
+    private static boolean isPinnedClip(Object item) throws Exception {
+        return item != null && idOf(item) >= 0L && isPinned(item);
     }
 
     /** Gives hidden clips Gboard's cheap section-header view type instead of a full card. */
@@ -121,6 +221,10 @@ public final class GboardClipboardTabsRuntime {
                 hide = id < 0L || isPinned(item) != showPinned;
             }
             HIDDEN.put(itemView, hide);
+            GboardClipboardDragRuntime.bind(itemView,
+                    showPinned && !hide && position >= 0 && position < items.size()
+                            ? items.get(position)
+                            : null);
             if (itemView.getLayoutParams() != null) {
                 applyVisibility(itemView);
             } else {
@@ -222,6 +326,7 @@ public final class GboardClipboardTabsRuntime {
         if (adapter == null || notifyMethodName == null || !bindHooked) {
             return;
         }
+        applySavedOrder(adapter);
         for (Class<?> c = adapter.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Method method = c.getDeclaredMethod(notifyMethodName);
