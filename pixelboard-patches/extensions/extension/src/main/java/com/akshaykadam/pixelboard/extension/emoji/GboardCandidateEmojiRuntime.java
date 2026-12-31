@@ -107,6 +107,7 @@ public final class GboardCandidateEmojiRuntime {
      */
     public static List<?> reorderCandidatesForStrip(Object holderView, List<?> candidates) {
         GboardCandidateLetterAnimator.schedule(holderView);
+        restoreNoteChip();
         if (candidates == null || candidates.isEmpty()) {
             return candidates;
         }
@@ -252,6 +253,7 @@ public final class GboardCandidateEmojiRuntime {
                 imeService = findImeService(context);
                 candidateTextField.set(target, note);
                 setCandidateAutoCorrection(target, false);
+                scheduleNoteChip(holderView, note);
             }
         } catch (Throwable ignored) {
         }
@@ -447,6 +449,93 @@ public final class GboardCandidateEmojiRuntime {
             }
         } catch (Throwable error) {
             android.util.Log.w("PixelBoardNote", "IME service lookup failed", error);
+        }
+        return null;
+    }
+
+    private static final int CHIP_PREVIEW_LENGTH = 14;
+    private static final Map<View, Integer> HIDDEN_SLOTS = new HashMap<>();
+    private static View chipSlot = null;
+    private static android.graphics.drawable.Drawable chipSlotBackground = null;
+
+    private static void restoreNoteChip() {
+        for (Map.Entry<View, Integer> entry : HIDDEN_SLOTS.entrySet()) {
+            entry.getKey().setVisibility(entry.getValue());
+        }
+        HIDDEN_SLOTS.clear();
+        if (chipSlot != null) {
+            chipSlot.setTranslationX(0f);
+            chipSlot.setBackground(chipSlotBackground);
+            chipSlot = null;
+            chipSlotBackground = null;
+        }
+    }
+
+    // The strip binds its views after this hook returns, so decorate them on the next loop.
+    private static void scheduleNoteChip(Object holderView, String note) {
+        if (holderView instanceof android.view.ViewGroup) {
+            android.view.ViewGroup holder = (android.view.ViewGroup) holderView;
+            holder.post(() -> showNoteChip(holder, note));
+        }
+    }
+
+    private static void showNoteChip(android.view.ViewGroup holder, String note) {
+        restoreNoteChip();
+        TextView label = findNoteLabel(holder, note);
+        if (label == null) {
+            android.util.Log.w("PixelBoardNote", "Note label not found in strip");
+            return;
+        }
+        View slot = label;
+        while (slot.getParent() != holder && slot.getParent() instanceof View) {
+            slot = (View) slot.getParent();
+        }
+        for (int i = 0; i < holder.getChildCount(); i++) {
+            View child = holder.getChildAt(i);
+            if (child != slot) {
+                HIDDEN_SLOTS.put(child, child.getVisibility());
+                child.setVisibility(View.INVISIBLE);
+            }
+        }
+
+        float density = holder.getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setCornerRadius(100 * density);
+        pill.setColor((label.getCurrentTextColor() & 0x00FFFFFF) | 0x26000000);
+        int inset = Math.round(4 * density);
+        chipSlot = slot;
+        chipSlotBackground = slot.getBackground();
+        slot.setBackground(new android.graphics.drawable.InsetDrawable(pill, 0, inset, 0, inset));
+
+        String preview = note.replace('\n', ' ').trim();
+        if (preview.length() > CHIP_PREVIEW_LENGTH) {
+            preview = preview.substring(0, CHIP_PREVIEW_LENGTH).trim() + "\u2026";
+        }
+        label.setText("\uD83D\uDCCB " + preview);
+
+        // Center the chip even when the strip did not place the note in the middle slot.
+        slot.setTranslationX(holder.getWidth() / 2f - (slot.getLeft() + slot.getWidth() / 2f));
+    }
+
+    private static TextView findNoteLabel(View view, String note) {
+        if (view instanceof TextView) {
+            String text = ((TextView) view).getText().toString();
+            int cut = text.indexOf('\u2026');
+            if (cut < 0) {
+                cut = text.indexOf("...");
+            }
+            if (text.equals(note) || (cut > 0 && note.startsWith(text.substring(0, cut)))) {
+                return (TextView) view;
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = findNoteLabel(group.getChildAt(i), note);
+                if (found != null) {
+                    return found;
+                }
+            }
         }
         return null;
     }
