@@ -171,9 +171,9 @@ public final class GboardGeminiTranslate {
                 FAILED_AT.remove(target.id());
                 if (revertedToSource(result, source, text)) {
                     toast("AI membalas dalam bahasa asli, memakai hasil Google Translate.");
-                    return text;
+                    return matchEnding(text, source);
                 }
-                return result;
+                return matchEnding(result, source);
             } catch (IOException | JSONException error) {
                 FAILED_AT.put(target.id(), System.currentTimeMillis());
                 last = error;
@@ -190,6 +190,14 @@ public final class GboardGeminiTranslate {
             throw (JSONException) last;
         }
         throw new IOException("Belum ada API yang diisi lengkap");
+    }
+
+    private static String matchEnding(String result, String source) {
+        String output = result.trim();
+        if (!source.trim().endsWith(".") && output.endsWith(".") && !output.endsWith("..")) {
+            return output.substring(0, output.length() - 1);
+        }
+        return output;
     }
 
     private static boolean revertedToSource(String result, String source, String draft) {
