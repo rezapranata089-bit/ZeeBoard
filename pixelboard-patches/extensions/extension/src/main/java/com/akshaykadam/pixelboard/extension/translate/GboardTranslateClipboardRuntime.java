@@ -75,6 +75,7 @@ public final class GboardTranslateClipboardRuntime {
                     && isPreviewEnabled(GboardPatchesSettings.preferences(editor.getContext()));
             if (editor != null) {
                 GboardGeminiSubmit.attach(editor, enabled);
+                GboardModeButton.show(editor, enabled);
             }
             Session previous = sessions.get(extension);
             if (enabled && previous != null && !previous.closed && previous.editor.get() == editor) {
@@ -106,6 +107,7 @@ public final class GboardTranslateClipboardRuntime {
     }
 
     public static void onClose(Object keyboard) {
+        GboardModeButton.hide();
         GboardGeminiSubmit.detach();
         Session session = keyboardSessions.remove(keyboard);
         if (session != null) {
