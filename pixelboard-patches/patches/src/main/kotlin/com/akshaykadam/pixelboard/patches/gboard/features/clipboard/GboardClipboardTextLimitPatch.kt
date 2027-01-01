@@ -2,7 +2,9 @@ package com.akshaykadam.pixelboard.patches.gboard.features.clipboard
 
 import com.akshaykadam.pixelboard.patches.gboard.shared.GboardMethodTarget
 import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrNull
+import com.akshaykadam.pixelboard.patches.gboard.shared.invokeRegisters
 import com.akshaykadam.pixelboard.patches.gboard.shared.isInvoke
+import com.akshaykadam.pixelboard.patches.gboard.shared.isOpcode
 import com.akshaykadam.pixelboard.patches.gboard.shared.isRegisterOperation
 import com.akshaykadam.pixelboard.patches.shared.BytecodePatchContext
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
@@ -12,6 +14,9 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.addInstruction
 import com.akshaykadam.pixelboard.patches.shared.addInstructions
 import com.akshaykadam.pixelboard.patches.shared.bytecodePatch
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import java.util.logging.Logger
 
 private const val CLIPBOARD_TEXT_LIMIT = 250_000
 private const val CLIPBOARD_CARD_PREVIEW_LIMIT = 1_024
@@ -41,18 +46,42 @@ internal val gboardClipboardTextLimitPatch = bytecodePatch(
             GBOARD_18610_RELEASE -> clipboardItemBuilder18610 to clipboardCardBinder18610
             else -> clipboardItemBuilder to clipboardCardBinder
         }
-        val method = findMutableMethodOrNull(builder) ?: return@execute
-        val instructions = method.implementation?.instructions ?: return@execute
-        val compareIndex = (2 until instructions.lastIndex).firstOrNull { index ->
-            instructions[index - 2].isInvoke("INVOKE_INTERFACE", "Ljava/lang/CharSequence;->length()I", 6) &&
-                instructions[index - 1].isRegisterOperation("MOVE_RESULT", 12) &&
-                instructions[index].isRegisterOperation("IF_LE", 12, 8) &&
-                instructions[index + 1].isInvoke(
-                    "INVOKE_INTERFACE", "Ljava/lang/CharSequence;->subSequence(II)Ljava/lang/CharSequence;", 6, 5, 8,
-                )
-        } ?: return@execute
+        // A miss leaves Gboard's stock text limit in place, so report it in the patch log.
+        val logger = Logger.getLogger("ClipboardTextLimit")
+        val version = packageMetadata.versionName
+        val method = findMutableMethodOrNull(builder)
+        val instructions = method?.implementation?.instructions
+        if (method == null || instructions == null) {
+            logger.warning("Clipboard item builder not found for $version, text limit NOT applied")
+            return@execute
+        }
 
-        method.addInstruction(compareIndex, "const v8, $CLIPBOARD_TEXT_LIMIT")
+        var limitRegister = -1
+        val compareIndex = (2 until instructions.lastIndex).firstOrNull { index ->
+            val source = instructions[index - 2]
+                .invokeRegisters("Ljava/lang/CharSequence;->length()I")
+                ?.singleOrNull() ?: return@firstOrNull false
+            val moveResult = instructions[index - 1]
+            if (!moveResult.isOpcode("MOVE_RESULT")) return@firstOrNull false
+            val length = (moveResult as OneRegisterInstruction).registerA
+            val compare = instructions[index]
+            if (!compare.isOpcode("IF_LE")) return@firstOrNull false
+            val registers = compare as TwoRegisterInstruction
+            if (registers.registerA != length) return@firstOrNull false
+            val cut = instructions[index + 1]
+                .invokeRegisters("Ljava/lang/CharSequence;->subSequence(II)Ljava/lang/CharSequence;")
+                ?: return@firstOrNull false
+            if (cut.size != 3 || cut[0] != source || cut[2] != registers.registerB) return@firstOrNull false
+            limitRegister = registers.registerB
+            true
+        }
+        if (compareIndex == null) {
+            logger.warning("Clipboard truncation pattern not found for $version, text limit NOT applied")
+            return@execute
+        }
+
+        method.addInstruction(compareIndex, "const v$limitRegister, $CLIPBOARD_TEXT_LIMIT")
+        logger.info("Clipboard text limit raised to $CLIPBOARD_TEXT_LIMIT for $version")
         limitClipboardCardPreview(binder, builder.returnType)
     }
 }
