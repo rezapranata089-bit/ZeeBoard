@@ -14,12 +14,21 @@ import java.lang.reflect.Method;
 import java.util.Map;
 
 /** Pastes large clips through the editor, because commitText cannot carry them over Binder. */
-final class GboardClipboardLargePasteRuntime {
+public final class GboardClipboardLargePasteRuntime {
 
     private static final String TAG = "PixelBoardClipboard";
     private static final int LARGE_TEXT_LENGTH = 100_000;
 
     private GboardClipboardLargePasteRuntime() {
+    }
+
+    /** Replaces Gboard's InputConnection.commitText calls, including the suggestion chip. */
+    public static boolean commitText(InputConnection connection, CharSequence text, int cursor) {
+        if (text != null && text.length() > LARGE_TEXT_LENGTH
+                && paste(null, connection, text.toString())) {
+            return true;
+        }
+        return connection.commitText(text, cursor);
     }
 
     /** Runs after Gboard's bind, which restores its own listener for ordinary clips. */
@@ -28,7 +37,12 @@ final class GboardClipboardLargePasteRuntime {
         if (text == null || text.length() <= LARGE_TEXT_LENGTH) {
             return;
         }
-        view.post(() -> view.setOnClickListener(clicked -> paste(clicked.getContext(), text)));
+        view.post(() -> view.setOnClickListener(clicked -> {
+            if (!paste(clicked.getContext(), null, text)) {
+                Toast.makeText(clicked.getContext(), "Clip is too large to paste",
+                        Toast.LENGTH_SHORT).show();
+            }
+        }));
     }
 
     private static String textOf(Object item) {
@@ -50,13 +64,14 @@ final class GboardClipboardLargePasteRuntime {
         return null;
     }
 
-    private static void paste(Context context, String text) {
+    private static boolean paste(Context context, InputConnection target, String text) {
         try {
             InputMethodService service = findService(context);
-            InputConnection connection = service == null ? null : service.getCurrentInputConnection();
-            if (connection == null) {
+            InputConnection connection = target != null || service == null
+                    ? target : service.getCurrentInputConnection();
+            if (service == null || connection == null) {
                 Log.w(TAG, "No input connection for large paste");
-                return;
+                return false;
             }
             ClipboardManager manager =
                     (ClipboardManager) service.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -67,11 +82,12 @@ final class GboardClipboardLargePasteRuntime {
             if (copied == null || !text.contentEquals(copied)) {
                 manager.setPrimaryClip(ClipData.newPlainText("clip", text));
             }
-            connection.finishComposingText();
-            connection.performContextMenuAction(android.R.id.paste);
+            // Like commitText, replace any composing text or selection before inserting.
+            connection.commitText("", 1);
+            return connection.performContextMenuAction(android.R.id.paste);
         } catch (Throwable t) {
             Log.w(TAG, "Failed to paste large clip", t);
-            Toast.makeText(context, "Clip is too large to paste", Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 

@@ -2,6 +2,7 @@ package com.akshaykadam.pixelboard.patches.gboard.features.clipboard
 
 import com.akshaykadam.pixelboard.patches.gboard.shared.GboardMethodTarget
 import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrNull
+import com.akshaykadam.pixelboard.patches.gboard.shared.gboardPatchesExtensionCarrierPatch
 import com.akshaykadam.pixelboard.patches.gboard.shared.invokeRegisters
 import com.akshaykadam.pixelboard.patches.gboard.shared.isInvoke
 import com.akshaykadam.pixelboard.patches.gboard.shared.isOpcode
@@ -14,7 +15,9 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.addInstruction
 import com.akshaykadam.pixelboard.patches.shared.addInstructions
 import com.akshaykadam.pixelboard.patches.shared.bytecodePatch
+import com.akshaykadam.pixelboard.patches.shared.replaceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction3rc
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import java.util.logging.Logger
 
@@ -38,8 +41,10 @@ internal val gboardClipboardTextLimitPatch = bytecodePatch(
     description = "Keep up to 1,000,000 characters in each clipboard text entry.",
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
+    dependsOn(gboardPatchesExtensionCarrierPatch)
 
     execute {
+        redirectLargeCommits()
         val (builder, binder) = when (packageMetadata.versionName) {
             GBOARD_1884_RELEASE -> GboardMethodTarget("Lfsn;", "b", clipboardItemBuilderParameters, "Lfrb;") to
                 GboardMethodTarget("Lfse;", "p", listOf("Lku;", "I"), "V")
@@ -86,6 +91,46 @@ internal val gboardClipboardTextLimitPatch = bytecodePatch(
         logger.info("Clipboard text limit raised to $CLIPBOARD_TEXT_LIMIT for $version")
         limitClipboardCardPreview(binder, builder.returnType)
     }
+}
+
+private const val COMMIT_TEXT =
+    "Landroid/view/inputmethod/InputConnection;->commitText(Ljava/lang/CharSequence;I)Z"
+private const val LARGE_COMMIT_TEXT =
+    "Lcom/akshaykadam/pixelboard/extension/clipboard/GboardClipboardLargePasteRuntime;->" +
+        "commitText(Landroid/view/inputmethod/InputConnection;Ljava/lang/CharSequence;I)Z"
+
+private fun BytecodePatchContext.redirectLargeCommits() {
+    val owners = mutableListOf<String>()
+    classDefByOrNull { classDef ->
+        // The extension itself must keep calling the real commitText, or it would recurse.
+        if (!classDef.type.startsWith("Lcom/akshaykadam/") &&
+            classDef.methods.any { method ->
+                method.implementation?.instructions?.any { it.invokeRegisters(COMMIT_TEXT) != null } == true
+            }
+        ) {
+            owners.add(classDef.type)
+        }
+        false
+    }
+
+    var count = 0
+    owners.forEach { owner ->
+        mutableClassDefBy(owner).methods.forEach methods@{ method ->
+            val instructions = method.implementation?.instructions ?: return@methods
+            for (index in instructions.indices) {
+                val instruction = instructions[index]
+                val registers = instruction.invokeRegisters(COMMIT_TEXT) ?: continue
+                val call = if (instruction is Instruction3rc) {
+                    "invoke-static/range {v${registers.first()} .. v${registers.last()}}"
+                } else {
+                    "invoke-static {${registers.joinToString { "v$it" }}}"
+                }
+                method.replaceInstruction(index, "$call, $LARGE_COMMIT_TEXT")
+                count++
+            }
+        }
+    }
+    Logger.getLogger("ClipboardTextLimit").info("Redirected $count commitText calls")
 }
 
 private fun BytecodePatchContext.limitClipboardCardPreview(binder: GboardMethodTarget, clipboardItemType: String) {
