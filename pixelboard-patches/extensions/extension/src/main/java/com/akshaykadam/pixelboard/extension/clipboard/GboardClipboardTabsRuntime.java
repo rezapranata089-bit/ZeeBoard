@@ -236,6 +236,8 @@ public final class GboardClipboardTabsRuntime {
                 hide = id < 0L || isPinned(item) != showPinned;
             }
             HIDDEN.put(itemView, hide);
+            GboardClipboardLargePasteRuntime.bind(itemView,
+                    position >= 0 && position < items.size() ? items.get(position) : null);
             GboardClipboardDragRuntime.bind(itemView,
                     showPinned && !hide && position >= 0 && position < items.size()
                             ? items.get(position)
