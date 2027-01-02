@@ -18,9 +18,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import java.util.logging.Logger
 
-// Batas praktis: clipboard Android dibatasi sekitar 1 MB per transfer (kira-kira 500.000 karakter).
-// Paste di atas 250.000 karakter masih bisa gagal di sebagian aplikasi, jadi tes setelah build.
-private const val CLIPBOARD_TEXT_LIMIT = 500_000
+// Batas atas praktis: satu transaksi Binder Android sekitar 1 MB, dipakai bersama.
+// Teks non-ASCII memakan lebih banyak byte, dan sebagian aplikasi bisa gagal paste, jadi tes setelah build.
+private const val CLIPBOARD_TEXT_LIMIT = 1_000_000
 private const val CLIPBOARD_CARD_PREVIEW_LIMIT = 1_024
 
 private val clipboardItemBuilderParameters = listOf(
@@ -35,7 +35,7 @@ private val clipboardCardBinder = GboardMethodTarget("Lfob;", "p", listOf("Lks;"
 private val clipboardCardBinder18610 = GboardMethodTarget("Ljbe;", "p", listOf("Lks;", "I"), "V")
 
 internal val gboardClipboardTextLimitPatch = bytecodePatch(
-    description = "Keep up to 500,000 characters in each clipboard text entry.",
+    description = "Keep up to 1,000,000 characters in each clipboard text entry.",
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
 
